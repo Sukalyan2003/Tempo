@@ -55,13 +55,13 @@ async function startServer() {
   app.post("/api/ai/schedule", async (req, res, next) => {
     try {
       const body = requireObject(req);
-      const feasible = await buildDeterministicSchedule(body as any, { startHour: body.startHour, endHour: body.endHour, breakMinutes: body.breakMinutes });
+      const schedule = await buildDeterministicSchedule(body as any, { startHour: body.startHour, endHour: body.endHour, breakMinutes: body.breakMinutes });
       try {
-        const result = await provider.createSchedule({ ...(body as any), feasibleBlocks: feasible }, requestSignal(req));
-        res.json({ result });
+        const result = await provider.createSchedule({ ...(body as any), feasibleBlocks: schedule.blocks }, requestSignal(req));
+        res.json({ result, warnings: schedule.warnings });
       } catch (error) {
         if (!(error instanceof AiProviderError) || !["OLLAMA_UNAVAILABLE", "MODEL_MISSING", "TIMEOUT", "INVALID_OUTPUT"].includes(error.code)) throw error;
-        res.json({ result: feasible, warnings: ["The deterministic schedule is ready, but the local model could not add explanations."] });
+        res.json({ result: schedule.blocks, warnings: [...schedule.warnings, "The deterministic schedule is ready, but the local model could not add explanations."] });
       }
     } catch (error) { next(error); }
   });

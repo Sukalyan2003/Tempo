@@ -20,9 +20,17 @@ describe('deterministic AI reconciliation', () => {
   });
 
   it('maps only feasible deterministic blocks back to known tasks', async () => {
-    const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [{ taskId: 'task-1', taskTitle: 'ignored tool title', start: '09:00', end: '09:45' }] } });
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [{ taskId: 'task-1', taskTitle: 'ignored tool title', start: '09:00', end: '09:45' }], unscheduledTaskIds: [] } });
     const result = await buildDeterministicSchedule({ tasks: [{ id: 'task-1', title: 'Write tests', urgency: 8, subtasks: [{ title: 'Cases', estimatedMinutes: 45 }] }] }, {}, execute);
-    expect(result).toEqual([{ timeFrame: '09:00–09:45', taskId: 'task-1', taskTitle: 'Write tests', advice: expect.stringContaining('deterministically') }]);
+    expect(result.blocks).toEqual([{ timeFrame: '09:00–09:45', taskId: 'task-1', taskTitle: 'Write tests', advice: expect.stringContaining('deterministically') }]);
+    expect(result.warnings).toEqual([]);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ name: 'schedule.build.v1' }));
+  });
+
+  it('warns when work does not fit instead of silently dropping it', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [], unscheduledTaskIds: ['task-1'] } });
+    const result = await buildDeterministicSchedule({ tasks: [{ id: 'task-1', title: 'Long task' }] }, {}, execute);
+    expect(result.blocks).toEqual([]);
+    expect(result.warnings[0]).toContain('1 task did not fit');
   });
 });
