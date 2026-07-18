@@ -1,36 +1,58 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Tempo
 
-# Tempo &mdash; The Proactive Priority Assistant
+Tempo is a local-first priority assistant. Tasks, habits, schedules, drafts, focus history, and deadline escalation remain browser-local. AI features use Ollama on loopback; there are no cloud-model fallbacks or API keys.
 
-**Tempo** is a proactive priority companion designed to help people who are overwhelmed, behind, or frozen. Built as an entry for the Google AI Studio hackathon ("Last-Minute Life Saver" problem statement), Tempo focuses on reducing friction and making the "next right action" completely obvious.
+## Run offline
 
-## Problem Statement
-When everything is overdue and urgent, traditional task lists cause paralysis. Tempo combats this by shrinking vague tasks into unscary, actionable subtasks, auto-escalating priority based on real deadlines, and pro-actively stepping in to help execute drafts so users aren't left staring at a blank page.
+Prerequisites: Node.js 20+ and [Ollama](https://ollama.com/).
 
-## Key Features
-- **Multimodal Brain Dump**: Type, talk, or capture an image (like a receipt or whiteboard). Tempo parses it into structured tasks with ISO deadlines and subtasks via `gemini-2.5-flash`.
-- **Proactive Execution & Draft Saves**: Let Tempo draft that dreaded email, outline that report, or list those steps right onto the task card. Save drafts back onto the task to instantly revisit them.
-- **Background Auto-Escalation & Notifications**: As deadlines approach, Tempo automatically raises urgency, pushes an in-browser notification, and highlights "Needs Attention Now". Tasks can be snoozed or dismissed.
-- **Resurface Lingering Work**: Tasks without deadlines that sit untouched for days are gently resurfaced in a dedicated "Lingering" section, preventing them from falling through the cracks forever.
-- **Dynamic Eisenhower Matrix**: View your workload prioritized logically into Do First, Schedule, Quick Wins, and Eliminate based on smart urgency algorithms.
-- **Algorithmic Daily Planner**: Let Tempo automatically build a realistic chronological schedule for the day out of your active tasks, persisting safely across reloads.
-- **Sustainable Focus Mode**: Select a task, hit Focus, and work through its subtasks with an automated timer. Completing a sprint notifies you to take a structured break and increments your daily stats.
-- **Insights Dashboard**: A compact view of your momentum—see complete rates, active habits, completed sprints, and tasks done today.
+```bash
+ollama pull qwen3:4b-instruct
+npm ci
+npm run dev
+```
 
-## Powered by Google
-- **Gemini Flash (`gemini-2.5-flash`)** processing text and multi-part image base64 payloads behind a secured Express server, utilizing Structured JSON Schema outputs (`@google/genai`).
-- API keys stay completely out of the browser.
-- Universal `TEMPO_SYSTEM` system instruction enforcing practical time-awareness and grounded execution.
+Tempo listens only on `127.0.0.1:3000`. Configuration defaults are documented in `.env.example`. The optional vision model is `qwen3-vl:2b-instruct-q4_K_M`; text features continue working when it is absent.
 
-## Run Locally
+```bash
+ollama pull qwen3-vl:2b-instruct-q4_K_M
+```
 
-**Prerequisites:** Node.js
+The capability panel reports what is available, degraded, or unavailable. Offline mode does not provide current facts, web citations, arbitrary file access, or external actions.
 
-1. Install dependencies:
-   `npm install`
-2. Set `GEMINI_API_KEY` in `.env.local` or environment variables.
-3. Run the app:
-   `npm run build && npm start` Or `npm run dev` for dev mode.
+## Optional local tools
 
+The Python service is separate from the core and has no runtime dependencies. It exposes deterministic date/schedule helpers and explicitly approved, root-scoped file operations.
+
+```bash
+cd tools
+uv sync --locked
+TEMPO_TOOLS_TOKEN="$(openssl rand -hex 32)" \
+TEMPO_FILE_ROOTS="/an/explicit/root" \
+uv run tempo-tools
+```
+
+It binds to `127.0.0.1:8765` and exposes `GET /health`, `GET /v1/capabilities`, and `POST /v1/tools/execute`. Start Tempo with the same `TEMPO_TOOLS_TOKEN`; its Node policy layer proxies registered calls at `/api/tools/*` and requires explicit per-call approval for sensitive reads and writes. PDF extraction, OCR, and local Whisper are listed as unavailable until their optional backends are installed; Tempo never pretends they ran.
+
+## Snapback interoperability
+
+Set a random `TEMPO_INTEGRATION_TOKEN` in the process environment to enable the versioned loopback API. Send it only in the `Authorization: Bearer …` header. The token is never accepted in URLs or logged.
+
+The v1 endpoints are:
+
+- `GET /api/interop/v1/hello`
+- `GET /api/interop/v1/tasks`
+- `GET /api/interop/v1/commands?after=<cursor>`
+- `POST /api/interop/v1/commands/ack`
+- `POST /api/interop/v1/outcomes`
+
+Only tasks individually opted into “Share next action with Snapback” appear in snapshots. The authoritative contract is [contracts/tempo-interop-v1.openapi.yaml](contracts/tempo-interop-v1.openapi.yaml). `/v1` permits additive optional fields; breaking changes require `/v2`.
+
+## Checks
+
+```bash
+npm test
+npm run lint
+npm run build
+PYTHONPATH=tools python -m unittest discover tools/tests
+```
