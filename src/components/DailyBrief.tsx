@@ -3,6 +3,7 @@ import { Task } from '../types';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { Sun, X, Loader2 } from 'lucide-react';
 import Markdown from 'react-markdown';
+import { formatDailyBrief } from '../dailyBrief';
 
 interface DailyBriefProps {
   tasks: Task[];
@@ -33,12 +34,12 @@ export function DailyBrief({ tasks }: DailyBriefProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           task: "Prepare today's local task brief",
-          action: `Summarize at-risk deadlines and list three precise next actions in Markdown. Tasks: ${JSON.stringify(tasks)}`
+          action: `Summarize at-risk deadlines and list three precise next actions. Return readable Markdown only, never JSON. Tasks: ${JSON.stringify(tasks)}`
         })
       });
       const data = await res.json();
       if (res.ok && data.result) {
-        setBrief(data.result);
+        setBrief(formatDailyBrief(data.result));
         setLastBriefDate(todayStr); // Only save on success
       }
     } catch (e) {
@@ -68,7 +69,7 @@ export function DailyBrief({ tasks }: DailyBriefProps) {
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-12 gap-3 text-gray-500">
               <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
-              <p className="text-sm font-medium">Assembing your day...</p>
+              <p className="text-sm font-medium">Assembling your day...</p>
             </div>
           ) : (
             <div className="prose prose-sm md:prose-base prose-amber max-w-none markdown-body">
