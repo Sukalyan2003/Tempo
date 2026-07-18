@@ -82,7 +82,7 @@ const taskSchema = {
   type: "array", items: { type: "object", additionalProperties: false,
     properties: {
       title: { type: "string" }, priority: { type: "string", enum: ["High", "Medium", "Low"] },
-      deadline: { type: "string" }, dueDate: { type: "string" }, urgency: { type: "integer", minimum: 1, maximum: 10 },
+      deadline: { type: "string", description: "Original deadline phrase copied verbatim from the input" }, dueDate: { type: "string", description: "ISO 8601 date only when the input supplied an absolute date" }, urgency: { type: "integer", minimum: 1, maximum: 10 },
       subtasks: { type: "array", items: { type: "object", additionalProperties: false, properties: { title: { type: "string" }, estimatedMinutes: { type: "integer", minimum: 1, maximum: 480 } }, required: ["title", "estimatedMinutes"] } }
     }, required: ["title", "priority", "urgency", "subtasks"]
   }
@@ -91,7 +91,7 @@ const taskSchema = {
 const subtaskSchema = taskSchema.items.properties.subtasks;
 const scheduleSchema = { type: "array", items: { type: "object", additionalProperties: false, properties: { timeFrame: { type: "string" }, taskId: { type: "string" }, taskTitle: { type: "string" }, advice: { type: "string" } }, required: ["timeFrame", "taskId", "taskTitle", "advice"] } };
 
-const SYSTEM = `You are Tempo, a calm local priority assistant. Reduce vague work to concrete next actions. Use only supplied facts. Never claim current web knowledge or invent links. Respect the requested JSON schema exactly. Dates must be valid ISO 8601 values and priorities must be High, Medium, or Low.`;
+const SYSTEM = `You are Tempo, a calm local priority assistant. Reduce vague work to concrete next actions. Use only supplied facts. Never claim current web knowledge or invent links. Respect the requested JSON schema exactly. dueDate values must be valid ISO 8601 values; deadline may preserve the user's original relative phrase. Priorities must be High, Medium, or Low.`;
 export const PROMPT_VERSION = "tempo-core-v1";
 
 function text(value: unknown, name: string, max = 20_000): string {
@@ -237,7 +237,7 @@ export class OllamaAiProvider implements AiProvider {
   }
 
   async parseTasks(input: string, signal?: AbortSignal): Promise<ParsedTask[]> {
-    return this.structured(`Current time: ${new Date().toISOString()}\nExtract tasks from this brain dump:\n${text(input, "prompt")}`, taskSchema, validateTasks, undefined, undefined, signal);
+    return this.structured(`Current time: ${new Date().toISOString()}\nExtract tasks from this brain dump. Copy relative deadline wording verbatim into deadline and omit dueDate for relative dates; deterministic code will resolve it.\n${text(input, "prompt")}`, taskSchema, validateTasks, undefined, undefined, signal);
   }
   async parseImage(input: ImageInput, context?: string, signal?: AbortSignal): Promise<ParsedTask[]> {
     if (!["image/jpeg", "image/png", "image/webp"].includes(input.mimeType)) throw new AiProviderError("INVALID_INPUT", "Only JPEG, PNG, and WebP images are supported. PDFs require the document capability pack.", 415);

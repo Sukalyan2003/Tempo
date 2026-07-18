@@ -32,7 +32,8 @@ export async function reconcileTaskDeadlines(
   const warnings: string[] = [];
   const reconciled = await Promise.all(tasks.map(async (task) => {
     const phrase = task.deadline?.trim();
-    if (!phrase || isAbsoluteDate(phrase)) return task;
+    if (!phrase) return task;
+    if (isAbsoluteDate(phrase)) return { ...task, dueDate: phrase };
     try {
       const result = await execute({ name: "datetime.resolve.v1", arguments: { phrase, now, timezone } }) as any;
       const resolved = result?.data;

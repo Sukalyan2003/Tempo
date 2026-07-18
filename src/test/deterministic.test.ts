@@ -19,6 +19,13 @@ describe('deterministic AI reconciliation', () => {
     expect(result.warnings).toHaveLength(1);
   });
 
+  it('treats an explicit absolute deadline as authoritative', async () => {
+    const execute = vi.fn();
+    const result = await reconcileTaskDeadlines([{ ...task, deadline: '2026-07-25T17:00:00Z' }], '2026-07-18T12:00:00+00:00', 'UTC', execute);
+    expect(result.tasks[0].dueDate).toBe('2026-07-25T17:00:00Z');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('maps only feasible deterministic blocks back to known tasks', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [{ taskId: 'task-1', taskTitle: 'ignored tool title', start: '09:00', end: '09:45' }], unscheduledTaskIds: [] } });
     const result = await buildDeterministicSchedule({ tasks: [{ id: 'task-1', title: 'Write tests', urgency: 8, subtasks: [{ title: 'Cases', estimatedMinutes: 45 }] }] }, {}, execute);
