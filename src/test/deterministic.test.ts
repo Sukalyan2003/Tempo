@@ -1,0 +1,28 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import { buildDeterministicSchedule, reconcileTaskDeadlines } from '../../server/deterministic';
+
+const task = { title: 'Submit report', priority: 'High' as const, deadline: 'next friday evening', dueDate: '2099-01-01T00:00:00Z', urgency: 9, subtasks: [] };
+
+describe('deterministic AI reconciliation', () => {
+  it('replaces a model date with the resolver interpretation', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { iso: '2026-07-24T18:00:00+00:00', interpretation: 'Friday 2026-07-24 18:00 UTC', confidence: 0.9 } });
+    const result = await reconcileTaskDeadlines([task], '2026-07-18T12:00:00+00:00', 'UTC', execute);
+    expect(result.tasks[0].dueDate).toBe('2026-07-24T18:00:00+00:00');
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('removes an unverified relative date when the resolver is unavailable', async () => {
+    const execute = vi.fn().mockRejectedValue(new Error('service unavailable'));
+    const result = await reconcileTaskDeadlines([task], '2026-07-18T12:00:00+00:00', 'UTC', execute);
+    expect(result.tasks[0].dueDate).toBeUndefined();
+    expect(result.warnings).toHaveLength(1);
+  });
+
+  it('maps only feasible deterministic blocks back to known tasks', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [{ taskId: 'task-1', taskTitle: 'ignored tool title', start: '09:00', end: '09:45' }] } });
+    const result = await buildDeterministicSchedule({ tasks: [{ id: 'task-1', title: 'Write tests', urgency: 8, subtasks: [{ title: 'Cases', estimatedMinutes: 45 }] }] }, {}, execute);
+    expect(result).toEqual([{ timeFrame: '09:00–09:45', taskId: 'task-1', taskTitle: 'Write tests', advice: expect.stringContaining('deterministically') }]);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ name: 'schedule.build.v1' }));
+  });
+});

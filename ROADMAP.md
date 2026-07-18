@@ -9,8 +9,8 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Provider-neutral AI interface and local Ollama provider.
 - [x] Stable `/api/ai/*` routes and local structured-response validation.
 - [x] Optional vision detection, input limits, resizing, and model unload.
-- [ ] Reconcile relative deadlines with `datetime.resolve.v1`.
-- [ ] Build daily plans with `schedule.build.v1` rather than model arithmetic.
+- [~] Reconcile relative deadlines with `datetime.resolve.v1` (core reconciliation implemented; route wiring pending).
+- [~] Build daily plans with `schedule.build.v1` rather than model arithmetic (mapping implemented; route wiring pending).
 - [ ] Retry invalid structured responses at most twice with correction feedback.
 - [ ] Serialize model inference, cancel abandoned requests, and expose queue state.
 - [ ] Report model digest, prompt version, and privacy-safe latency/outcome diagnostics.
