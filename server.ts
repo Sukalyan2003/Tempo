@@ -33,7 +33,7 @@ async function startServer() {
       const body = requireObject(req);
       const parsed = await provider.parseTasks(body.prompt, requestSignal(req));
       const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
-      const reconciled = await reconcileTaskDeadlines(parsed, new Date().toISOString(), timezone);
+      const reconciled = await reconcileTaskDeadlines(parsed, new Date().toISOString(), timezone, body.prompt);
       res.json({ result: reconciled.tasks, warnings: reconciled.warnings });
     } catch (error) { next(error); }
   });

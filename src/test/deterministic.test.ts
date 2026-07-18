@@ -7,23 +7,33 @@ const task = { title: 'Submit report', priority: 'High' as const, deadline: 'nex
 describe('deterministic AI reconciliation', () => {
   it('replaces a model date with the resolver interpretation', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, data: { iso: '2026-07-24T18:00:00+00:00', interpretation: 'Friday 2026-07-24 18:00 UTC', confidence: 0.9 } });
-    const result = await reconcileTaskDeadlines([task], '2026-07-18T12:00:00+00:00', 'UTC', execute);
+    const result = await reconcileTaskDeadlines([task], '2026-07-18T12:00:00+00:00', 'UTC', undefined, execute);
     expect(result.tasks[0].dueDate).toBe('2026-07-24T18:00:00+00:00');
     expect(result.warnings).toEqual([]);
   });
 
   it('removes an unverified relative date when the resolver is unavailable', async () => {
     const execute = vi.fn().mockRejectedValue(new Error('service unavailable'));
-    const result = await reconcileTaskDeadlines([task], '2026-07-18T12:00:00+00:00', 'UTC', execute);
+    const result = await reconcileTaskDeadlines([task], '2026-07-18T12:00:00+00:00', 'UTC', undefined, execute);
     expect(result.tasks[0].dueDate).toBeUndefined();
     expect(result.warnings).toHaveLength(1);
   });
 
   it('treats an explicit absolute deadline as authoritative', async () => {
     const execute = vi.fn();
-    const result = await reconcileTaskDeadlines([{ ...task, deadline: '2026-07-25T17:00:00Z' }], '2026-07-18T12:00:00+00:00', 'UTC', execute);
+    const result = await reconcileTaskDeadlines([{ ...task, deadline: '2026-07-25T17:00:00Z' }], '2026-07-18T12:00:00+00:00', 'UTC', undefined, execute);
     expect(result.tasks[0].dueDate).toBe('2026-07-25T17:00:00Z');
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('does not trust a model-converted date when the source used an unsupported relative phrase', async () => {
+    const execute = vi.fn().mockRejectedValue(new Error('unsupported phrase'));
+    const converted = { ...task, title: 'Review the architecture in two weeks', deadline: '2026-08-01T17:00:00Z', dueDate: '2026-08-01T17:00:00Z' };
+    const result = await reconcileTaskDeadlines([converted], '2026-07-18T12:00:00+00:00', 'UTC', 'Review the architecture in two weeks.', execute);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ arguments: expect.objectContaining({ phrase: 'in two weeks' }) }));
+    expect(result.tasks[0]).toMatchObject({ title: 'Review the architecture', deadline: 'in two weeks' });
+    expect(result.tasks[0]).not.toHaveProperty('dueDate');
+    expect(result.warnings[0]).toContain("Could not safely resolve 'in two weeks'");
   });
 
   it('maps only feasible deterministic blocks back to known tasks', async () => {

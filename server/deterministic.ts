@@ -23,27 +23,53 @@ function isAbsoluteDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}(?:[T ]|$)/.test(value) && Number.isFinite(Date.parse(value));
 }
 
+const relativeDeadlinePattern = /\b(?:today|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:morning|afternoon|evening))?|(?:in|within)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(?:day|week|month|year)s?|(?:later\s+)?(?:this|next)\s+(?:week|month|year))\b/i;
+const titleStopWords = new Set(["the", "and", "for", "with", "next", "this", "today", "tomorrow"]);
+
+function sourceDeadline(title: string, sourceInput?: string): string | undefined {
+  if (!sourceInput?.trim()) return undefined;
+  const titleTokens = new Set((title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((token) => token.length > 2 && !titleStopWords.has(token)));
+  const candidates = sourceInput.split(/(?:[.!?;]\s*|\n+)/).filter((sentence) => relativeDeadlinePattern.test(sentence));
+  if (candidates.length === 0) return undefined;
+  const best = candidates.map((sentence) => {
+    const sentenceTokens = new Set(sentence.toLowerCase().match(/[a-z0-9]+/g) || []);
+    const score = [...titleTokens].filter((token) => sentenceTokens.has(token)).length;
+    return { sentence, score };
+  }).sort((left, right) => right.score - left.score)[0];
+  if (best.score === 0 && candidates.length > 1) return undefined;
+  return best.sentence.match(relativeDeadlinePattern)?.[0];
+}
+
+function withoutTrailingDeadline(task: ParsedTask, phrase: string | undefined): ParsedTask {
+  if (!phrase || !task.title.toLowerCase().endsWith(phrase.toLowerCase())) return task;
+  const title = task.title.slice(0, -phrase.length).trim().replace(/[-,:]+$/, "").trim();
+  return title ? { ...task, title } : task;
+}
+
 export async function reconcileTaskDeadlines(
   tasks: ParsedTask[],
   now: string,
   timezone: string,
+  sourceInput?: string,
   execute: ToolExecutor = executeLocalTool,
 ): Promise<DeadlineReconciliation> {
   const warnings: string[] = [];
   const reconciled = await Promise.all(tasks.map(async (task) => {
-    const phrase = task.deadline?.trim();
-    if (!phrase) return task;
-    if (isAbsoluteDate(phrase)) return { ...task, dueDate: phrase };
+    const originalPhrase = sourceDeadline(task.title, sourceInput);
+    const phrase = originalPhrase || task.deadline?.trim();
+    const normalizedTask = withoutTrailingDeadline({ ...task, ...(originalPhrase ? { deadline: originalPhrase } : {}) }, originalPhrase);
+    if (!phrase) return normalizedTask;
+    if (isAbsoluteDate(phrase)) return { ...normalizedTask, dueDate: phrase };
     try {
       const result = await execute({ name: "datetime.resolve.v1", arguments: { phrase, now, timezone } }) as any;
       const resolved = result?.data;
       if (!result?.ok || typeof resolved?.iso !== "string" || !Number.isFinite(Date.parse(resolved.iso)) || typeof resolved?.interpretation !== "string" || typeof resolved?.confidence !== "number") {
         throw new AiProviderError("INVALID_OUTPUT", "The date resolver returned malformed output.", 502);
       }
-      return { ...task, dueDate: resolved.iso };
+      return { ...normalizedTask, dueDate: resolved.iso };
     } catch (error) {
-      warnings.push(`Could not safely resolve '${phrase}' for '${task.title}'. Review its deadline before confirming.`);
-      const { dueDate: _unverified, ...withoutUnverifiedDate } = task;
+      warnings.push(`Could not safely resolve '${phrase}' for '${normalizedTask.title}'. Review its deadline before confirming.`);
+      const { dueDate: _unverified, ...withoutUnverifiedDate } = normalizedTask;
       return withoutUnverifiedDate;
     }
   }));

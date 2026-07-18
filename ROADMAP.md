@@ -16,6 +16,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Report model digest, prompt version, and privacy-safe latency/outcome diagnostics.
 - [x] Show every feature-loss-register item in the capability panel.
 - [x] Add automated vision request coverage and document the installed-model smoke test.
+- [x] Preserve relative wording from the original brain dump so model-converted dates cannot bypass deterministic validation.
 
 ## 2. Capability tool contract and consent
 
