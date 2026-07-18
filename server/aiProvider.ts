@@ -17,7 +17,7 @@ export interface AiStatus { state: "available" | "degraded" | "unavailable"; pro
 export interface ImageInput { data: string; mimeType: string }
 export interface DraftRequest { task: string; action: string }
 export interface BreakdownRequest { taskTitle: string; subtaskTitle: string }
-export interface ScheduleRequest { tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string; subtasks?: unknown[] }> }
+export interface ScheduleRequest { tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string; subtasks?: unknown[] }>; feasibleBlocks?: ScheduledBlock[] }
 export interface AgentRequest { message: string; tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string }> }
 
 export interface AiProvider {
@@ -50,6 +50,7 @@ const subtaskSchema = taskSchema.items.properties.subtasks;
 const scheduleSchema = { type: "array", items: { type: "object", additionalProperties: false, properties: { timeFrame: { type: "string" }, taskId: { type: "string" }, taskTitle: { type: "string" }, advice: { type: "string" } }, required: ["timeFrame", "taskId", "taskTitle", "advice"] } };
 
 const SYSTEM = `You are Tempo, a calm local priority assistant. Reduce vague work to concrete next actions. Use only supplied facts. Never claim current web knowledge or invent links. Respect the requested JSON schema exactly. Dates must be valid ISO 8601 values and priorities must be High, Medium, or Low.`;
+export const PROMPT_VERSION = "tempo-core-v1";
 
 function text(value: unknown, name: string, max = 20_000): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new AiProviderError("INVALID_INPUT", `${name} must be a non-empty string under ${max} characters.`, 400);
@@ -72,6 +73,18 @@ function validateTasks(value: unknown): ParsedTask[] {
     if (!row || typeof row.title !== "string" || !row.title.trim() || !["High", "Medium", "Low"].includes(String(row.priority)) || !Number.isInteger(row.urgency) || Number(row.urgency) < 1 || Number(row.urgency) > 10) throw new AiProviderError("INVALID_OUTPUT", "The model returned a malformed task.", 502);
     if (row.dueDate !== undefined && !validDate(row.dueDate)) throw new AiProviderError("INVALID_OUTPUT", "The model returned an invalid due date.", 502);
     return { title: row.title.trim(), priority: row.priority as Priority, deadline: typeof row.deadline === "string" ? row.deadline : undefined, dueDate: row.dueDate as string | undefined, urgency: Number(row.urgency), subtasks: validateSubtasks(row.subtasks) };
+  });
+}
+
+function validateSchedule(value: unknown, expected: ScheduledBlock[]): ScheduledBlock[] {
+  if (!Array.isArray(value) || value.length !== expected.length) throw new AiProviderError("INVALID_OUTPUT", "The model changed the deterministic schedule.", 502);
+  return value.map((item, index) => {
+    const row = item as Record<string, unknown>;
+    const block = expected[index];
+    if (!row || row.timeFrame !== block.timeFrame || row.taskId !== block.taskId || row.taskTitle !== block.taskTitle || typeof row.advice !== "string" || !row.advice.trim()) {
+      throw new AiProviderError("INVALID_OUTPUT", "The model changed or malformed a deterministic schedule block.", 502);
+    }
+    return { ...block, advice: row.advice.trim() };
   });
 }
 
@@ -130,36 +143,48 @@ export class OllamaAiProvider implements AiProvider {
     return body.message.content;
   }
 
-  private async json(prompt: string, schema: object, model?: string, images?: string[]): Promise<unknown> {
-    const raw = await this.chat(prompt, schema, model, images);
-    try { return JSON.parse(raw); } catch { throw new AiProviderError("INVALID_OUTPUT", "Ollama returned malformed JSON.", 502); }
+  private async structured<T>(prompt: string, schema: object, validate: (value: unknown) => T, model?: string, images?: string[]): Promise<T> {
+    let correction = "";
+    let lastError: AiProviderError | undefined;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const raw = await this.chat(`${prompt}${correction}`, schema, model, images);
+      try {
+        let parsed: unknown;
+        try { parsed = JSON.parse(raw); } catch { throw new AiProviderError("INVALID_OUTPUT", "Ollama returned malformed JSON.", 502); }
+        return validate(parsed);
+      } catch (error) {
+        if (!(error instanceof AiProviderError) || error.code !== "INVALID_OUTPUT") throw error;
+        lastError = error;
+        correction = `\nThe previous response was rejected: ${error.message} Return corrected JSON only; do not add commentary.`;
+      }
+    }
+    throw lastError || new AiProviderError("INVALID_OUTPUT", "Ollama failed to return valid structured output.", 502);
   }
 
   async parseTasks(input: string): Promise<ParsedTask[]> {
-    return validateTasks(await this.json(`Current time: ${new Date().toISOString()}\nExtract tasks from this brain dump:\n${text(input, "prompt")}`, taskSchema));
+    return this.structured(`Current time: ${new Date().toISOString()}\nExtract tasks from this brain dump:\n${text(input, "prompt")}`, taskSchema, validateTasks);
   }
   async parseImage(input: ImageInput, context?: string): Promise<ParsedTask[]> {
     if (!["image/jpeg", "image/png", "image/webp"].includes(input.mimeType)) throw new AiProviderError("INVALID_INPUT", "Only JPEG, PNG, and WebP images are supported. PDFs require the document capability pack.", 415);
     if (typeof input.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(input.data) || Buffer.byteLength(input.data, "base64") > 8 * 1024 * 1024) throw new AiProviderError("INVALID_INPUT", "Image payload is malformed or exceeds 8 MB.", 413);
     const status = await this.status();
     if (!status.vision) throw new AiProviderError("CAPABILITY_UNAVAILABLE", `Image extraction is unavailable. Install ${this.visionModel}; text features still work.`);
-    return validateTasks(await this.json(`Current time: ${new Date().toISOString()}\n${context || "Extract actionable tasks from this image."}`, taskSchema, this.visionModel, [input.data]));
+    return this.structured(`Current time: ${new Date().toISOString()}\n${context || "Extract actionable tasks from this image."}`, taskSchema, validateTasks, this.visionModel, [input.data]);
   }
   async createDraft(input: DraftRequest): Promise<string> {
     return this.chat(`Task: ${text(input.task, "task")}\nRequested action: ${text(input.action, "action")}\nCreate the useful first artifact. Do not invent current facts, links, or citations.`);
   }
   async breakDownTask(input: BreakdownRequest): Promise<Subtask[]> {
-    return validateSubtasks(await this.json(`Task: ${text(input.taskTitle, "taskTitle")}\nSubtask: ${text(input.subtaskTitle, "subtaskTitle")}\nReturn 2-4 smaller concrete steps.`, subtaskSchema));
+    return this.structured(`Task: ${text(input.taskTitle, "taskTitle")}\nSubtask: ${text(input.subtaskTitle, "subtaskTitle")}\nReturn 2-4 smaller concrete steps.`, subtaskSchema, validateSubtasks);
   }
   async createSchedule(input: ScheduleRequest): Promise<ScheduledBlock[]> {
     if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);
-    const ids = new Set(input.tasks.map((task) => task.id));
-    const rows = await this.json(`Current time: ${new Date().toISOString()}\nBuild a realistic schedule for today with breaks. Tasks: ${JSON.stringify(input.tasks)}`, scheduleSchema);
-    if (!Array.isArray(rows)) throw new AiProviderError("INVALID_OUTPUT", "The model returned an invalid schedule.", 502);
-    return rows.map((item: any) => {
-      if (!item || !ids.has(item.taskId) || ![item.timeFrame, item.taskTitle, item.advice].every((v) => typeof v === "string" && v.trim())) throw new AiProviderError("INVALID_OUTPUT", "The schedule referenced an unknown task or malformed block.", 502);
-      return { timeFrame: item.timeFrame, taskId: item.taskId, taskTitle: item.taskTitle, advice: item.advice };
-    });
+    if (!Array.isArray(input.feasibleBlocks)) throw new AiProviderError("INVALID_INPUT", "A deterministic feasible schedule is required before explanation.", 400);
+    return this.structured(
+      `The deterministic scheduler produced these blocks: ${JSON.stringify(input.feasibleBlocks)}\nReturn the same blocks in the same order and add one concise, useful advice sentence to each. Do not change times, task IDs, or titles.`,
+      scheduleSchema,
+      (value) => validateSchedule(value, input.feasibleBlocks!),
+    );
   }
   async resolveAgentActions(input: AgentRequest): Promise<AgentCall[]> {
     if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);

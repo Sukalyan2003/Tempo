@@ -11,7 +11,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Optional vision detection, input limits, resizing, and model unload.
 - [x] Reconcile relative deadlines with `datetime.resolve.v1`; discard unverified model dates with a visible warning.
 - [x] Build daily plans with `schedule.build.v1` rather than model arithmetic.
-- [ ] Retry invalid structured responses at most twice with correction feedback.
+- [x] Retry invalid structured responses at most twice with correction feedback.
 - [ ] Serialize model inference, cancel abandoned requests, and expose queue state.
 - [ ] Report model digest, prompt version, and privacy-safe latency/outcome diagnostics.
 - [ ] Show every feature-loss-register item in the capability panel.

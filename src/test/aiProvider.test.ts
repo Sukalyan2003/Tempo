@@ -16,11 +16,25 @@ describe('OllamaAiProvider validation', () => {
   });
 
   it('rejects malformed structured model output', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] }))
-      .mockResolvedValueOnce(jsonResponse({ message: { content: '{bad json' } }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+      ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
+      : jsonResponse({ message: { content: '{bad json' } }));
     const provider = new OllamaAiProvider();
     await expect(provider.parseTasks('Pay the bill')).rejects.toEqual(expect.objectContaining<Partial<AiProviderError>>({ code: 'INVALID_OUTPUT' }));
+    expect(fetch).toHaveBeenCalledTimes(6);
+  });
+
+  it('retries a rejected structured response and accepts a corrected result', async () => {
+    const valid = [{ title: 'Pay bill', priority: 'High', urgency: 8, subtasks: [] }];
+    let chats = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
+      chats += 1;
+      return jsonResponse({ message: { content: chats === 1 ? '{bad json' : JSON.stringify(valid) } });
+    });
+    const provider = new OllamaAiProvider();
+    await expect(provider.parseTasks('Pay the bill')).resolves.toEqual(valid);
+    expect(chats).toBe(2);
   });
 
   it('rejects agent calls that reference unknown task IDs', async () => {

@@ -32,6 +32,7 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
       const data = await response.json();
       if (response.ok && data.result) {
         setSchedule(data.result);
+        if (Array.isArray(data.warnings) && data.warnings.length > 0) addToast(data.warnings[0], 'info');
       } else {
         throw new Error(data.error || 'Failed to generate schedule');
       }
