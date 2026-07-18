@@ -37,6 +37,15 @@ describe('OllamaAiProvider validation', () => {
     expect(chats).toBe(2);
   });
 
+  it('normalizes empty optional date fields from small local models', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+      ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
+      : jsonResponse({ message: { content: JSON.stringify([{ title: 'Pay bill', priority: 'High', urgency: 8, deadline: '', dueDate: '', subtasks: [] }]) } }));
+    const provider = new OllamaAiProvider();
+    await expect(provider.parseTasks('Pay the bill')).resolves.toEqual([{ title: 'Pay bill', priority: 'High', urgency: 8, deadline: undefined, dueDate: undefined, subtasks: [] }]);
+  });
+
   it('rejects agent calls that reference unknown task IDs', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] }))

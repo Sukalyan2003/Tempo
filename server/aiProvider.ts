@@ -113,8 +113,9 @@ function validateTasks(value: unknown): ParsedTask[] {
   return value.map((item) => {
     const row = item as Record<string, unknown>;
     if (!row || typeof row.title !== "string" || !row.title.trim() || !["High", "Medium", "Low"].includes(String(row.priority)) || !Number.isInteger(row.urgency) || Number(row.urgency) < 1 || Number(row.urgency) > 10) throw new AiProviderError("INVALID_OUTPUT", "The model returned a malformed task.", 502);
-    if (row.dueDate !== undefined && !validDate(row.dueDate)) throw new AiProviderError("INVALID_OUTPUT", "The model returned an invalid due date.", 502);
-    return { title: row.title.trim(), priority: row.priority as Priority, deadline: typeof row.deadline === "string" ? row.deadline : undefined, dueDate: row.dueDate as string | undefined, urgency: Number(row.urgency), subtasks: validateSubtasks(row.subtasks) };
+    const dueDate = typeof row.dueDate === "string" && row.dueDate.trim() ? row.dueDate.trim() : undefined;
+    if (dueDate !== undefined && !validDate(dueDate)) throw new AiProviderError("INVALID_OUTPUT", "The model returned an invalid due date.", 502);
+    return { title: row.title.trim(), priority: row.priority as Priority, deadline: typeof row.deadline === "string" && row.deadline.trim() ? row.deadline.trim() : undefined, dueDate, urgency: Number(row.urgency), subtasks: validateSubtasks(row.subtasks) };
   });
 }
 
