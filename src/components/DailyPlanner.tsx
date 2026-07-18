@@ -52,7 +52,7 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
           <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
             <CalendarDays className="w-5 h-5" />
           </div>
-          <h2 className="text-xl font-bold tracking-tight text-gray-900">AI Daily Planner</h2>
+          <h2 className="text-xl font-bold tracking-tight text-gray-900">Deterministic Daily Planner</h2>
         </div>
         
         <button
@@ -109,7 +109,7 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
         </>
       ) : (
         <div className="text-center py-8 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-          <p className="text-gray-500 text-sm mb-2">Let AI figure out when you should do what.</p>
+          <p className="text-gray-500 text-sm mb-2">Build a feasible workday from urgency, deadlines, estimates, and breaks.</p>
         </div>
       )}
     </div>

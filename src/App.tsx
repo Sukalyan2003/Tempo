@@ -201,11 +201,12 @@ export default function App() {
       const response = await fetch('/api/ai/parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: text }),
+        body: JSON.stringify({ prompt: text, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
       const data = await response.json();
       if (response.ok && data.result) {
         setTasks((prev) => [...prev, ...data.result.map((t: any) => ({ ...t, id: crypto.randomUUID(), createdAt: new Date().toISOString(), lastTouched: new Date().toISOString() }))]);
+        if (Array.isArray(data.warnings) && data.warnings.length > 0) addToast(data.warnings[0], 'info');
         
         if (data.citations && data.citations.length > 0) {
           addToast(`Grounded sources: ${data.citations[0]}`, 'success');
@@ -226,13 +227,15 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          image: { data: base64, mimeType }
+          image: { data: base64, mimeType },
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
       const data = await response.json();
       if (response.ok && data.result) {
         setTasks((prev) => [...prev, ...data.result.map((t: any) => ({ ...t, id: crypto.randomUUID(), createdAt: new Date().toISOString(), lastTouched: new Date().toISOString() }))]);
         addToast('Tasks extracted successfully', 'success');
+        if (Array.isArray(data.warnings) && data.warnings.length > 0) addToast(data.warnings[0], 'info');
         if (data.citations && data.citations.length > 0) {
           addToast(`Grounded sources: ${data.citations[0]}`, 'success');
         }

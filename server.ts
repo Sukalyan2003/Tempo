@@ -2,6 +2,7 @@ import express, { NextFunction, Request, Response } from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { AiProviderError, OllamaAiProvider } from "./server/aiProvider.js";
+import { buildDeterministicSchedule, reconcileTaskDeadlines } from "./server/deterministic.js";
 import { acknowledgeInteropOutcomes, createInteropRouter, pendingInteropOutcomes, syncInteropTasks } from "./server/interop.js";
 import { executeLocalTool, localToolStatus } from "./server/toolService.js";
 
@@ -22,12 +23,21 @@ async function startServer() {
     try { res.json({ ...(await provider.status()), localTools: await localToolStatus() }); } catch (error) { next(error); }
   });
   app.post("/api/ai/parse", async (req, res, next) => {
-    try { res.json({ result: await provider.parseTasks(requireObject(req).prompt) }); } catch (error) { next(error); }
+    try {
+      const body = requireObject(req);
+      const parsed = await provider.parseTasks(body.prompt);
+      const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
+      const reconciled = await reconcileTaskDeadlines(parsed, new Date().toISOString(), timezone);
+      res.json({ result: reconciled.tasks, warnings: reconciled.warnings });
+    } catch (error) { next(error); }
   });
   app.post("/api/ai/parse-image", async (req, res, next) => {
     try {
       const body = requireObject(req);
-      res.json({ result: await provider.parseImage({ data: body.image?.data, mimeType: body.image?.mimeType }, body.context) });
+      const parsed = await provider.parseImage({ data: body.image?.data, mimeType: body.image?.mimeType }, body.context);
+      const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
+      const reconciled = await reconcileTaskDeadlines(parsed, new Date().toISOString(), timezone);
+      res.json({ result: reconciled.tasks, warnings: reconciled.warnings });
     } catch (error) { next(error); }
   });
   app.post("/api/ai/execute", async (req, res, next) => {
@@ -37,7 +47,11 @@ async function startServer() {
     try { res.json({ result: await provider.breakDownTask(requireObject(req) as any) }); } catch (error) { next(error); }
   });
   app.post("/api/ai/schedule", async (req, res, next) => {
-    try { res.json({ result: await provider.createSchedule(requireObject(req) as any) }); } catch (error) { next(error); }
+    try {
+      const body = requireObject(req);
+      const result = await buildDeterministicSchedule(body as any, { startHour: body.startHour, endHour: body.endHour, breakMinutes: body.breakMinutes });
+      res.json({ result });
+    } catch (error) { next(error); }
   });
   app.post("/api/ai/agent", async (req, res, next) => {
     try { res.json({ calls: await provider.resolveAgentActions(requireObject(req) as any) }); } catch (error) { next(error); }
