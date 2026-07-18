@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+HOST = "127.0.0.1"
+PORT = int(os.getenv("TEMPO_TOOLS_PORT", "8765"))
+TOKEN = os.getenv("TEMPO_TOOLS_TOKEN", "")
+MAX_BODY = 1_000_000
+
+
+class ToolFailure(ValueError):
+    pass
+
+
+def configured_roots() -> tuple[Path, ...]:
+    roots = os.getenv("TEMPO_FILE_ROOTS", "")
+    return tuple(Path(value).expanduser().resolve() for value in roots.split(os.pathsep) if value)
+
+
+def approved_path(raw: Any, *, writing: bool = False) -> Path:
+    if not isinstance(raw, str) or not raw or "\x00" in raw:
+        raise ToolFailure("path must be a non-empty string")
+    candidate = Path(raw).expanduser().resolve(strict=not writing)
+    if not any(candidate == root or root in candidate.parents for root in configured_roots()):
+        raise ToolFailure("path is outside configured TEMPO_FILE_ROOTS")
+    return candidate
+
+
+def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
+    phrase = str(args.get("phrase", "")).strip().lower()
+    if not phrase or len(phrase) > 200:
+        raise ToolFailure("phrase must be 1-200 characters")
+    try:
+        now = datetime.fromisoformat(args["now"]) if args.get("now") else datetime.now(ZoneInfo(str(args.get("timezone", "UTC"))))
+    except (ValueError, ZoneInfoNotFoundError) as exc:
+        raise ToolFailure("now or timezone is invalid") from exc
+    if now.tzinfo is None:
+        raise ToolFailure("now must include a timezone")
+
+    confidence = 1.0
+    if phrase == "today":
+        result = now.replace(hour=17, minute=0, second=0, microsecond=0)
+    elif phrase == "tomorrow":
+        result = (now + timedelta(days=1)).replace(hour=17, minute=0, second=0, microsecond=0)
+    else:
+        weekdays = {name: index for index, name in enumerate(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))}
+        match = re.fullmatch(r"(?:next\s+)?(" + "|".join(weekdays) + r")(?:\s+(morning|afternoon|evening))?", phrase)
+        if not match:
+            raise ToolFailure("supported phrases are today, tomorrow, and [next] weekday with an optional time of day")
+        days = (weekdays[match.group(1)] - now.weekday()) % 7
+        if days == 0:
+            days += 7
+        hour = {None: 17, "morning": 9, "afternoon": 14, "evening": 18}[match.group(2)]
+        result = (now + timedelta(days=days)).replace(hour=hour, minute=0, second=0, microsecond=0)
+        confidence = 0.9 if match.group(2) else 0.75
+    return {"iso": result.isoformat(), "interpretation": result.strftime("%A %Y-%m-%d %H:%M %Z"), "confidence": confidence}
+
+
+def build_schedule(args: dict[str, Any]) -> dict[str, Any]:
+    tasks = args.get("tasks")
+    if not isinstance(tasks, list) or len(tasks) > 100:
+        raise ToolFailure("tasks must be an array of at most 100 items")
+    start_hour = int(args.get("startHour", 9))
+    end_hour = int(args.get("endHour", 17))
+    break_minutes = int(args.get("breakMinutes", 10))
+    if not 0 <= start_hour < end_hour <= 24 or not 0 <= break_minutes <= 60:
+        raise ToolFailure("working hours or break duration are invalid")
+    cursor = start_hour * 60
+    limit = end_hour * 60
+    blocks = []
+    ordered = sorted(tasks, key=lambda item: (-int(item.get("urgency", 5)), str(item.get("dueDate", "9999"))))
+    for task in ordered:
+        task_id = task.get("id")
+        title = task.get("title")
+        minutes = int(task.get("estimatedMinutes", 30))
+        if not isinstance(task_id, str) or not isinstance(title, str) or not 5 <= minutes <= 480:
+            raise ToolFailure("each task needs id, title, and a 5-480 minute estimate")
+        if cursor + minutes > limit:
+            continue
+        start, end = cursor, cursor + minutes
+        blocks.append({"taskId": task_id, "taskTitle": title, "start": f"{start // 60:02d}:{start % 60:02d}", "end": f"{end // 60:02d}:{end % 60:02d}"})
+        cursor = end + break_minutes
+    scheduled = {block["taskId"] for block in blocks}
+    return {"blocks": blocks, "unscheduledTaskIds": [task["id"] for task in tasks if task.get("id") not in scheduled], "availableMinutes": (end_hour - start_hour) * 60}
+
+
+def read_file(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("approved") is not True:
+        raise ToolFailure("explicit per-call approval is required")
+    path = approved_path(args.get("path"))
+    limit = min(int(args.get("maxBytes", 200_000)), 1_000_000)
+    data = path.read_bytes()
+    truncated = len(data) > limit
+    return {"path": str(path), "text": data[:limit].decode("utf-8", errors="replace"), "bytes": len(data), "truncated": truncated}
+
+
+def write_draft(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("approved") is not True:
+        raise ToolFailure("explicit per-call approval is required")
+    content = args.get("content")
+    if not isinstance(content, str) or len(content.encode()) > 1_000_000:
+        raise ToolFailure("content must be a string under 1 MB")
+    path = approved_path(args.get("path"), writing=True)
+    if path.exists():
+        raise ToolFailure("refusing to overwrite an existing file")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    return {"path": str(path), "bytesWritten": len(content.encode())}
+
+
+TOOLS: dict[str, tuple[int, str, str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
+    "datetime.resolve.v1": (1, "Resolve a bounded set of relative date phrases", "local-compute", resolve_datetime),
+    "schedule.build.v1": (1, "Build a deterministic feasible workday", "local-compute", build_schedule),
+    "file.read.v1": (1, "Read an explicitly approved UTF-8 file", "sensitive-read", read_file),
+    "file.write-draft.v1": (1, "Create an explicitly approved new draft file", "external-write", write_draft),
+}
+
+PLANNED = {
+    "document.extract.v1": "Installable PDF extraction backend is not configured.",
+    "document.ocr.v1": "Installable OCR backend is not configured.",
+    "speech.transcribe.v1": "Installable Faster Whisper backend is not configured.",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "TempoTools/1"
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+    def response(self, status: int, payload: Any) -> None:
+        body = json.dumps(payload, separators=(",", ":")).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def authorized(self) -> bool:
+        return bool(TOKEN) and self.headers.get("Authorization") == f"Bearer {TOKEN}"
+
+    def do_GET(self) -> None:
+        if not self.authorized():
+            self.response(401, {"error": "invalid tool-service token"})
+            return
+        if self.path == "/health":
+            self.response(200, {"ok": True, "service": "tempo-tools", "version": 1})
+        elif self.path == "/v1/capabilities":
+            self.response(200, {"tools": [{"name": name, "version": spec[0], "description": spec[1], "risk": spec[2], "available": True} for name, spec in TOOLS.items()] + [{"name": name, "version": 1, "available": False, "warning": warning} for name, warning in PLANNED.items()]})
+        else:
+            self.response(404, {"error": "not found"})
+
+    def do_POST(self) -> None:
+        if not self.authorized():
+            self.response(401, {"error": "invalid tool-service token"})
+            return
+        if self.path != "/v1/tools/execute":
+            self.response(404, {"error": "not found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > MAX_BODY:
+                raise ToolFailure("invalid request size")
+            request = json.loads(self.rfile.read(length))
+            call_id, name, args = request.get("id"), request.get("name"), request.get("arguments")
+            if not isinstance(call_id, str) or name not in TOOLS or not isinstance(args, dict):
+                raise ToolFailure("id, registered tool name, and object arguments are required")
+            data = TOOLS[name][3](args)
+            self.response(200, {"callId": call_id, "ok": True, "data": data, "sources": [{"kind": "local-tool", "name": name, "version": 1}], "warning": None})
+        except (ToolFailure, ValueError, json.JSONDecodeError) as exc:
+            self.response(400, {"callId": locals().get("call_id"), "ok": False, "error": {"code": "INVALID_TOOL_CALL", "message": str(exc)}})
+        except OSError as exc:
+            self.response(422, {"callId": locals().get("call_id"), "ok": False, "error": {"code": "TOOL_IO_ERROR", "message": exc.strerror or "local I/O failed"}})
+
+
+def main() -> None:
+    if not TOKEN:
+        raise SystemExit("TEMPO_TOOLS_TOKEN is required")
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

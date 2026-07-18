@@ -1,0 +1,42 @@
+import os
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from tempo_tools import service
+
+
+class ToolTests(unittest.TestCase):
+    def test_resolves_next_friday_evening_deterministically(self):
+        result = service.resolve_datetime({"phrase": "next Friday evening", "now": datetime(2026, 7, 18, 12, tzinfo=timezone.utc).isoformat()})
+        self.assertEqual(result["iso"], "2026-07-24T18:00:00+00:00")
+        self.assertEqual(result["confidence"], 0.9)
+
+    def test_schedule_does_not_overfill_day(self):
+        result = service.build_schedule({"startHour": 9, "endHour": 10, "breakMinutes": 10, "tasks": [
+            {"id": "urgent", "title": "Urgent", "urgency": 10, "estimatedMinutes": 40},
+            {"id": "later", "title": "Later", "urgency": 2, "estimatedMinutes": 30},
+        ]})
+        self.assertEqual([item["taskId"] for item in result["blocks"]], ["urgent"])
+        self.assertEqual(result["unscheduledTaskIds"], ["later"])
+
+    def test_file_read_requires_approval_and_configured_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "note.txt")
+            path.write_text("private", encoding="utf-8")
+            previous = os.environ.get("TEMPO_FILE_ROOTS")
+            os.environ["TEMPO_FILE_ROOTS"] = directory
+            try:
+                with self.assertRaises(service.ToolFailure):
+                    service.read_file({"path": str(path)})
+                self.assertEqual(service.read_file({"path": str(path), "approved": True})["text"], "private")
+            finally:
+                if previous is None:
+                    os.environ.pop("TEMPO_FILE_ROOTS", None)
+                else:
+                    os.environ["TEMPO_FILE_ROOTS"] = previous
+
+
+if __name__ == "__main__":
+    unittest.main()
