@@ -47,7 +47,7 @@ export default function App() {
     fetch('/api/ai/status').then(async response => {
       if (!response.ok) throw new Error('Status unavailable');
       setAiStatus(await response.json());
-    }).catch(() => setAiStatus({ state: 'unavailable', provider: 'ollama', model: 'unknown', visionModel: 'unknown', ollama: false, text: false, vision: false, tools: false, detail: 'The local Tempo server is unavailable.' }));
+    }).catch(() => setAiStatus({ state: 'unavailable', provider: 'ollama', model: 'unknown', visionModel: 'unknown', ollama: false, text: false, vision: false, tools: false, queue: { running: false, pending: 0 }, promptVersion: 'unknown', detail: 'The local Tempo server is unavailable.' }));
   }, []);
 
   useEffect(() => {

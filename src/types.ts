@@ -27,11 +27,15 @@ export interface AiStatus {
   state: CapabilityState;
   provider: 'ollama';
   model: string;
+  modelDigest?: string;
   visionModel: string;
   ollama: boolean;
   text: boolean;
   vision: boolean;
   tools: boolean;
+  queue: { running: boolean; pending: number };
+  promptVersion: string;
+  lastInference?: { model: string; modelDigest?: string; promptVersion: string; latencyMs: number; outcome: string };
   detail?: string;
   localTools?: { available: boolean; tools: Array<{ name: string; available: boolean }> };
 }

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AiProviderError, OllamaAiProvider } from '../../server/aiProvider';
+import { AiProviderError, InferenceQueue, OllamaAiProvider } from '../../server/aiProvider';
 
 function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
@@ -43,5 +43,60 @@ describe('OllamaAiProvider validation', () => {
       .mockResolvedValueOnce(jsonResponse({ message: { content: '', tool_calls: [{ function: { name: 'completeTask', arguments: { taskId: 'unknown' } } }] } }));
     const provider = new OllamaAiProvider();
     await expect(provider.resolveAgentActions({ message: 'Complete it', tasks: [{ id: 'known', title: 'Known' }] })).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
+  });
+
+  it('reports model identity and privacy-safe inference diagnostics', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+      ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct', digest: 'sha256:test' }] })
+      : jsonResponse({ message: { content: 'draft result' } }));
+    const provider = new OllamaAiProvider();
+    await provider.createDraft({ task: 'Private task', action: 'Write a draft' });
+    const status = await provider.status();
+    expect(status).toMatchObject({ modelDigest: 'sha256:test', promptVersion: 'tempo-core-v1', queue: { running: false, pending: 0 }, lastInference: { outcome: 'ok', modelDigest: 'sha256:test' } });
+    expect(console.info).not.toHaveBeenCalledWith(expect.stringContaining('Private task'));
+  });
+
+  it('sends vision inputs locally and unloads the vision model after use', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const chatBodies: any[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }, { name: 'qwen3-vl:2b-instruct-q4_K_M' }] });
+      chatBodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ message: { content: JSON.stringify([{ title: 'Read note', priority: 'Medium', urgency: 5, subtasks: [] }]) } });
+    });
+    const provider = new OllamaAiProvider();
+    await provider.parseImage({ data: 'aGVsbG8=', mimeType: 'image/png' });
+    expect(chatBodies[0]).toMatchObject({ model: 'qwen3-vl:2b-instruct-q4_K_M', keep_alive: 0 });
+    expect(chatBodies[0].messages[1].images).toEqual(['aGVsbG8=']);
+  });
+});
+
+describe('InferenceQueue', () => {
+  it('runs only one inference at a time', async () => {
+    const queue = new InferenceQueue();
+    let active = 0;
+    let maximum = 0;
+    const run = () => queue.run(async () => {
+      active += 1;
+      maximum = Math.max(maximum, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+      return true;
+    });
+    await Promise.all([run(), run(), run()]);
+    expect(maximum).toBe(1);
+  });
+
+  it('cancels a request while it is waiting in the queue', async () => {
+    const queue = new InferenceQueue();
+    let release!: () => void;
+    const first = queue.run(() => new Promise<void>((resolve) => { release = resolve; }));
+    const controller = new AbortController();
+    const second = queue.run(async () => 'should not run', controller.signal);
+    controller.abort();
+    await expect(second).rejects.toMatchObject({ code: 'CANCELLED', statusCode: 499 });
+    release();
+    await first;
   });
 });

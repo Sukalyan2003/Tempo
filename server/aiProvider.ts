@@ -13,7 +13,8 @@ export interface ParsedTask {
 export interface Subtask { title: string; estimatedMinutes: number }
 export interface ScheduledBlock { timeFrame: string; taskId: string; taskTitle: string; advice: string }
 export interface AgentCall { name: "createTask" | "rescheduleTask" | "setPriority" | "completeTask" | "planDay" | "answer"; args: Record<string, unknown> }
-export interface AiStatus { state: "available" | "degraded" | "unavailable"; provider: "ollama"; model: string; visionModel: string; ollama: boolean; text: boolean; vision: boolean; tools: boolean; detail?: string }
+export interface InferenceDiagnostic { model: string; modelDigest?: string; promptVersion: string; latencyMs: number; outcome: string }
+export interface AiStatus { state: "available" | "degraded" | "unavailable"; provider: "ollama"; model: string; modelDigest?: string; visionModel: string; ollama: boolean; text: boolean; vision: boolean; tools: boolean; queue: { running: boolean; pending: number }; promptVersion: string; lastInference?: InferenceDiagnostic; detail?: string }
 export interface ImageInput { data: string; mimeType: string }
 export interface DraftRequest { task: string; action: string }
 export interface BreakdownRequest { taskTitle: string; subtaskTitle: string }
@@ -22,17 +23,58 @@ export interface AgentRequest { message: string; tasks: Array<{ id: string; titl
 
 export interface AiProvider {
   status(): Promise<AiStatus>;
-  parseTasks(input: string): Promise<ParsedTask[]>;
-  parseImage(input: ImageInput, context?: string): Promise<ParsedTask[]>;
-  createDraft(input: DraftRequest): Promise<string>;
-  breakDownTask(input: BreakdownRequest): Promise<Subtask[]>;
-  createSchedule(input: ScheduleRequest): Promise<ScheduledBlock[]>;
-  resolveAgentActions(input: AgentRequest): Promise<AgentCall[]>;
+  parseTasks(input: string, signal?: AbortSignal): Promise<ParsedTask[]>;
+  parseImage(input: ImageInput, context?: string, signal?: AbortSignal): Promise<ParsedTask[]>;
+  createDraft(input: DraftRequest, signal?: AbortSignal): Promise<string>;
+  breakDownTask(input: BreakdownRequest, signal?: AbortSignal): Promise<Subtask[]>;
+  createSchedule(input: ScheduleRequest, signal?: AbortSignal): Promise<ScheduledBlock[]>;
+  resolveAgentActions(input: AgentRequest, signal?: AbortSignal): Promise<AgentCall[]>;
 }
 
 export class AiProviderError extends Error {
-  constructor(public code: "OLLAMA_UNAVAILABLE" | "MODEL_MISSING" | "TIMEOUT" | "INVALID_OUTPUT" | "CAPABILITY_UNAVAILABLE" | "INVALID_INPUT", message: string, public statusCode = 503) {
+  constructor(public code: "OLLAMA_UNAVAILABLE" | "MODEL_MISSING" | "TIMEOUT" | "CANCELLED" | "INVALID_OUTPUT" | "CAPABILITY_UNAVAILABLE" | "INVALID_INPUT", message: string, public statusCode = 503) {
     super(message);
+  }
+}
+
+interface QueueJob<T> {
+  signal?: AbortSignal;
+  task: () => Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason: unknown) => void;
+  cancelled: boolean;
+}
+
+export class InferenceQueue {
+  private jobs: QueueJob<unknown>[] = [];
+  private active = false;
+  private current?: QueueJob<unknown>;
+
+  state(): { running: boolean; pending: number } { return { running: this.active, pending: this.jobs.filter((job) => !job.cancelled).length }; }
+
+  run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) return Promise.reject(new AiProviderError("CANCELLED", "The AI request was cancelled.", 499));
+    return new Promise<T>((resolve, reject) => {
+      const job: QueueJob<T> = { signal, task, resolve, reject, cancelled: false };
+      const cancel = () => {
+        if (this.current === job) return;
+        job.cancelled = true;
+        reject(new AiProviderError("CANCELLED", "The queued AI request was cancelled.", 499));
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      this.jobs.push(job as QueueJob<unknown>);
+      this.drain();
+    });
+  }
+
+  private drain(): void {
+    if (this.active) return;
+    const job = this.jobs.shift();
+    if (!job) return;
+    if (job.cancelled || job.signal?.aborted) { this.drain(); return; }
+    this.active = true;
+    this.current = job;
+    job.task().then(job.resolve, job.reject).finally(() => { this.active = false; this.current = undefined; this.drain(); });
   }
 }
 
@@ -94,15 +136,19 @@ export class OllamaAiProvider implements AiProvider {
   private visionModel = process.env.OLLAMA_VISION_MODEL || "qwen3-vl:2b-instruct-q4_K_M";
   private timeout = Number(process.env.OLLAMA_TIMEOUT_MS || 120_000);
   private contextLength = Number(process.env.OLLAMA_CONTEXT_LENGTH || 8192);
+  private inferenceQueue = new InferenceQueue();
+  private lastInference?: InferenceDiagnostic;
 
   constructor() {
     const url = new URL(this.baseUrl);
     if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) throw new Error("OLLAMA_BASE_URL must be loopback in offline mode.");
   }
 
-  private async request(path: string, init?: RequestInit): Promise<any> {
+  private async request(path: string, init?: RequestInit, externalSignal?: AbortSignal): Promise<any> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeout);
+    const cancel = () => controller.abort();
+    externalSignal?.addEventListener("abort", cancel, { once: true });
     try {
       const response = await fetch(`${this.baseUrl}${path}`, { ...init, signal: controller.signal });
       const body = await response.json().catch(() => ({}));
@@ -114,14 +160,22 @@ export class OllamaAiProvider implements AiProvider {
       return body;
     } catch (error) {
       if (error instanceof AiProviderError) throw error;
-      if ((error as Error).name === "AbortError") throw new AiProviderError("TIMEOUT", `Ollama did not respond within ${this.timeout}ms.`, 504);
+      if ((error as Error).name === "AbortError") {
+        if (externalSignal?.aborted) throw new AiProviderError("CANCELLED", "The AI request was cancelled.", 499);
+        throw new AiProviderError("TIMEOUT", `Ollama did not respond within ${this.timeout}ms.`, 504);
+      }
       throw new AiProviderError("OLLAMA_UNAVAILABLE", "Ollama is not running on the configured loopback address.");
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); externalSignal?.removeEventListener("abort", cancel); }
   }
 
-  private async installed(): Promise<Set<string>> {
+  private async installed(): Promise<Map<string, string | undefined>> {
     const data = await this.request("/api/tags");
-    return new Set((data.models || []).flatMap((m: any) => [m.name, m.model]));
+    const models = new Map<string, string | undefined>();
+    for (const item of data.models || []) {
+      if (typeof item?.name === "string") models.set(item.name, typeof item.digest === "string" ? item.digest : undefined);
+      if (typeof item?.model === "string") models.set(item.model, typeof item.digest === "string" ? item.digest : undefined);
+    }
+    return models;
   }
 
   async status(): Promise<AiStatus> {
@@ -129,25 +183,46 @@ export class OllamaAiProvider implements AiProvider {
       const models = await this.installed();
       const hasText = models.has(this.model);
       const hasVision = models.has(this.visionModel);
-      return { state: hasText ? (hasVision ? "available" : "degraded") : "unavailable", provider: "ollama", model: this.model, visionModel: this.visionModel, ollama: true, text: hasText, vision: hasVision, tools: hasText, detail: hasText ? (hasVision ? "Text and optional vision are ready." : `Text is ready. Install ${this.visionModel} to extract images.`) : `Install the configured text model: ${this.model}` };
+      return { state: hasText ? (hasVision ? "available" : "degraded") : "unavailable", provider: "ollama", model: this.model, modelDigest: models.get(this.model), visionModel: this.visionModel, ollama: true, text: hasText, vision: hasVision, tools: hasText, queue: this.inferenceQueue.state(), promptVersion: PROMPT_VERSION, lastInference: this.lastInference, detail: hasText ? (hasVision ? "Text and optional vision are ready." : `Text is ready. Install ${this.visionModel} to extract images.`) : `Install the configured text model: ${this.model}` };
     } catch (error) {
-      return { state: "unavailable", provider: "ollama", model: this.model, visionModel: this.visionModel, ollama: false, text: false, vision: false, tools: false, detail: (error as Error).message };
+      return { state: "unavailable", provider: "ollama", model: this.model, visionModel: this.visionModel, ollama: false, text: false, vision: false, tools: false, queue: this.inferenceQueue.state(), promptVersion: PROMPT_VERSION, lastInference: this.lastInference, detail: (error as Error).message };
     }
   }
 
-  private async chat(prompt: string, format?: object, model = this.model, images?: string[]): Promise<any> {
-    const installed = await this.installed();
-    if (!installed.has(model)) throw new AiProviderError("MODEL_MISSING", `Ollama model '${model}' is not installed.`);
-    const body = await this.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, stream: false, format, keep_alive: model === this.visionModel ? 0 : "5m", options: { num_ctx: this.contextLength, temperature: 0.2 }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt, ...(images ? { images } : {}) }] }) });
+  private async inference(model: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<any> {
+    const started = Date.now();
+    let digest: string | undefined;
+    try {
+      const body = await this.inferenceQueue.run(async () => {
+        const installed = await this.installed();
+        if (!installed.has(model)) throw new AiProviderError("MODEL_MISSING", `Ollama model '${model}' is not installed.`);
+        digest = installed.get(model);
+        return this.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, signal);
+      }, signal);
+      this.recordDiagnostic(model, digest, Date.now() - started, "ok");
+      return body;
+    } catch (error) {
+      this.recordDiagnostic(model, digest, Date.now() - started, error instanceof AiProviderError ? error.code : "INTERNAL_ERROR");
+      throw error;
+    }
+  }
+
+  private recordDiagnostic(model: string, modelDigest: string | undefined, latencyMs: number, outcome: string): void {
+    this.lastInference = { model, modelDigest, promptVersion: PROMPT_VERSION, latencyMs, outcome };
+    console.info(JSON.stringify({ event: "tempo.inference", ...this.lastInference }));
+  }
+
+  private async chat(prompt: string, format?: object, model = this.model, images?: string[], signal?: AbortSignal): Promise<any> {
+    const body = await this.inference(model, { model, stream: false, format, keep_alive: model === this.visionModel ? 0 : "5m", options: { num_ctx: this.contextLength, temperature: 0.2 }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt, ...(images ? { images } : {}) }] }, signal);
     if (typeof body?.message?.content !== "string") throw new AiProviderError("INVALID_OUTPUT", "Ollama returned no message content.", 502);
     return body.message.content;
   }
 
-  private async structured<T>(prompt: string, schema: object, validate: (value: unknown) => T, model?: string, images?: string[]): Promise<T> {
+  private async structured<T>(prompt: string, schema: object, validate: (value: unknown) => T, model?: string, images?: string[], signal?: AbortSignal): Promise<T> {
     let correction = "";
     let lastError: AiProviderError | undefined;
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const raw = await this.chat(`${prompt}${correction}`, schema, model, images);
+      const raw = await this.chat(`${prompt}${correction}`, schema, model, images, signal);
       try {
         let parsed: unknown;
         try { parsed = JSON.parse(raw); } catch { throw new AiProviderError("INVALID_OUTPUT", "Ollama returned malformed JSON.", 502); }
@@ -161,32 +236,35 @@ export class OllamaAiProvider implements AiProvider {
     throw lastError || new AiProviderError("INVALID_OUTPUT", "Ollama failed to return valid structured output.", 502);
   }
 
-  async parseTasks(input: string): Promise<ParsedTask[]> {
-    return this.structured(`Current time: ${new Date().toISOString()}\nExtract tasks from this brain dump:\n${text(input, "prompt")}`, taskSchema, validateTasks);
+  async parseTasks(input: string, signal?: AbortSignal): Promise<ParsedTask[]> {
+    return this.structured(`Current time: ${new Date().toISOString()}\nExtract tasks from this brain dump:\n${text(input, "prompt")}`, taskSchema, validateTasks, undefined, undefined, signal);
   }
-  async parseImage(input: ImageInput, context?: string): Promise<ParsedTask[]> {
+  async parseImage(input: ImageInput, context?: string, signal?: AbortSignal): Promise<ParsedTask[]> {
     if (!["image/jpeg", "image/png", "image/webp"].includes(input.mimeType)) throw new AiProviderError("INVALID_INPUT", "Only JPEG, PNG, and WebP images are supported. PDFs require the document capability pack.", 415);
     if (typeof input.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(input.data) || Buffer.byteLength(input.data, "base64") > 8 * 1024 * 1024) throw new AiProviderError("INVALID_INPUT", "Image payload is malformed or exceeds 8 MB.", 413);
     const status = await this.status();
     if (!status.vision) throw new AiProviderError("CAPABILITY_UNAVAILABLE", `Image extraction is unavailable. Install ${this.visionModel}; text features still work.`);
-    return this.structured(`Current time: ${new Date().toISOString()}\n${context || "Extract actionable tasks from this image."}`, taskSchema, validateTasks, this.visionModel, [input.data]);
+    return this.structured(`Current time: ${new Date().toISOString()}\n${context || "Extract actionable tasks from this image."}`, taskSchema, validateTasks, this.visionModel, [input.data], signal);
   }
-  async createDraft(input: DraftRequest): Promise<string> {
-    return this.chat(`Task: ${text(input.task, "task")}\nRequested action: ${text(input.action, "action")}\nCreate the useful first artifact. Do not invent current facts, links, or citations.`);
+  async createDraft(input: DraftRequest, signal?: AbortSignal): Promise<string> {
+    return this.chat(`Task: ${text(input.task, "task")}\nRequested action: ${text(input.action, "action")}\nCreate the useful first artifact. Do not invent current facts, links, or citations.`, undefined, undefined, undefined, signal);
   }
-  async breakDownTask(input: BreakdownRequest): Promise<Subtask[]> {
-    return this.structured(`Task: ${text(input.taskTitle, "taskTitle")}\nSubtask: ${text(input.subtaskTitle, "subtaskTitle")}\nReturn 2-4 smaller concrete steps.`, subtaskSchema, validateSubtasks);
+  async breakDownTask(input: BreakdownRequest, signal?: AbortSignal): Promise<Subtask[]> {
+    return this.structured(`Task: ${text(input.taskTitle, "taskTitle")}\nSubtask: ${text(input.subtaskTitle, "subtaskTitle")}\nReturn 2-4 smaller concrete steps.`, subtaskSchema, validateSubtasks, undefined, undefined, signal);
   }
-  async createSchedule(input: ScheduleRequest): Promise<ScheduledBlock[]> {
+  async createSchedule(input: ScheduleRequest, signal?: AbortSignal): Promise<ScheduledBlock[]> {
     if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);
     if (!Array.isArray(input.feasibleBlocks)) throw new AiProviderError("INVALID_INPUT", "A deterministic feasible schedule is required before explanation.", 400);
     return this.structured(
       `The deterministic scheduler produced these blocks: ${JSON.stringify(input.feasibleBlocks)}\nReturn the same blocks in the same order and add one concise, useful advice sentence to each. Do not change times, task IDs, or titles.`,
       scheduleSchema,
       (value) => validateSchedule(value, input.feasibleBlocks!),
+      undefined,
+      undefined,
+      signal,
     );
   }
-  async resolveAgentActions(input: AgentRequest): Promise<AgentCall[]> {
+  async resolveAgentActions(input: AgentRequest, signal?: AbortSignal): Promise<AgentCall[]> {
     if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);
     const tools = [
       { type: "function", function: { name: "createTask", description: "Create a task", parameters: { type: "object", properties: { title: { type: "string" }, priority: { type: "string", enum: ["High", "Medium", "Low"] }, dueDate: { type: "string" }, urgency: { type: "integer", minimum: 1, maximum: 10 } }, required: ["title"] } } },
@@ -196,9 +274,7 @@ export class OllamaAiProvider implements AiProvider {
       { type: "function", function: { name: "planDay", description: "Open the day planner", parameters: { type: "object", properties: {} } } },
       { type: "function", function: { name: "answer", description: "Answer or ask for clarification", parameters: { type: "object", properties: { message: { type: "string" } }, required: ["message"] } } }
     ];
-    const installed = await this.installed();
-    if (!installed.has(this.model)) throw new AiProviderError("MODEL_MISSING", `Ollama model '${this.model}' is not installed.`);
-    const body = await this.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: this.model, stream: false, keep_alive: "5m", options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. Mutations are proposals and will require user approval.` }, { role: "user", content: `Tasks: ${JSON.stringify(input.tasks)}\nRequest: ${text(input.message, "message")}` }] }) });
+    const body = await this.inference(this.model, { model: this.model, stream: false, keep_alive: "5m", options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. Mutations are proposals and will require user approval.` }, { role: "user", content: `Tasks: ${JSON.stringify(input.tasks)}\nRequest: ${text(input.message, "message")}` }] }, signal);
     const rawCalls = body?.message?.tool_calls || (body?.message?.content ? [{ function: { name: "answer", arguments: { message: body.message.content } } }] : []);
     if (!Array.isArray(rawCalls) || rawCalls.length > 3) throw new AiProviderError("INVALID_OUTPUT", "The model returned too many or invalid tool calls.", 502);
     const ids = new Set(input.tasks.map((task) => task.id));

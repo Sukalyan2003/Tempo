@@ -13,6 +13,12 @@ function requireObject(req: Request): Record<string, any> {
   return req.body;
 }
 
+function requestSignal(req: Request): AbortSignal {
+  const controller = new AbortController();
+  req.once("aborted", () => controller.abort());
+  return controller.signal;
+}
+
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT || 3000);
@@ -25,7 +31,7 @@ async function startServer() {
   app.post("/api/ai/parse", async (req, res, next) => {
     try {
       const body = requireObject(req);
-      const parsed = await provider.parseTasks(body.prompt);
+      const parsed = await provider.parseTasks(body.prompt, requestSignal(req));
       const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
       const reconciled = await reconcileTaskDeadlines(parsed, new Date().toISOString(), timezone);
       res.json({ result: reconciled.tasks, warnings: reconciled.warnings });
@@ -34,24 +40,24 @@ async function startServer() {
   app.post("/api/ai/parse-image", async (req, res, next) => {
     try {
       const body = requireObject(req);
-      const parsed = await provider.parseImage({ data: body.image?.data, mimeType: body.image?.mimeType }, body.context);
+      const parsed = await provider.parseImage({ data: body.image?.data, mimeType: body.image?.mimeType }, body.context, requestSignal(req));
       const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
       const reconciled = await reconcileTaskDeadlines(parsed, new Date().toISOString(), timezone);
       res.json({ result: reconciled.tasks, warnings: reconciled.warnings });
     } catch (error) { next(error); }
   });
   app.post("/api/ai/execute", async (req, res, next) => {
-    try { res.json({ result: await provider.createDraft(requireObject(req) as any) }); } catch (error) { next(error); }
+    try { res.json({ result: await provider.createDraft(requireObject(req) as any, requestSignal(req)) }); } catch (error) { next(error); }
   });
   app.post("/api/ai/breakdown", async (req, res, next) => {
-    try { res.json({ result: await provider.breakDownTask(requireObject(req) as any) }); } catch (error) { next(error); }
+    try { res.json({ result: await provider.breakDownTask(requireObject(req) as any, requestSignal(req)) }); } catch (error) { next(error); }
   });
   app.post("/api/ai/schedule", async (req, res, next) => {
     try {
       const body = requireObject(req);
       const feasible = await buildDeterministicSchedule(body as any, { startHour: body.startHour, endHour: body.endHour, breakMinutes: body.breakMinutes });
       try {
-        const result = await provider.createSchedule({ ...(body as any), feasibleBlocks: feasible });
+        const result = await provider.createSchedule({ ...(body as any), feasibleBlocks: feasible }, requestSignal(req));
         res.json({ result });
       } catch (error) {
         if (!(error instanceof AiProviderError) || !["OLLAMA_UNAVAILABLE", "MODEL_MISSING", "TIMEOUT", "INVALID_OUTPUT"].includes(error.code)) throw error;
@@ -60,7 +66,7 @@ async function startServer() {
     } catch (error) { next(error); }
   });
   app.post("/api/ai/agent", async (req, res, next) => {
-    try { res.json({ calls: await provider.resolveAgentActions(requireObject(req) as any) }); } catch (error) { next(error); }
+    try { res.json({ calls: await provider.resolveAgentActions(requireObject(req) as any, requestSignal(req)) }); } catch (error) { next(error); }
   });
   app.get("/api/tools/capabilities", async (_req, res, next) => {
     try { res.json(await localToolStatus()); } catch (error) { next(error); }
