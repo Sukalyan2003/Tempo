@@ -5,7 +5,7 @@ import { ActionModal } from '../components/ActionModal';
 describe('ActionModal', () => {
   it('renders Loading state', () => {
     render(<ActionModal isOpen={true} onClose={vi.fn()} title="Test Task" content="" isLoading={true} />);
-    expect(screen.getByText('Gemini is working on it...')).toBeInTheDocument();
+    expect(screen.getByText('Your local model is working on it...')).toBeInTheDocument();
   });
 
   it('calls onSaveDraft when Save draft button is clicked', () => {

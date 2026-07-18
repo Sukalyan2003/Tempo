@@ -1,18 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Task, Subtask } from './types';
+import { Task, Subtask, AiStatus } from './types';
 import { BrainDump } from './components/BrainDump';
 import { TaskCard } from './components/TaskCard';
 import { ActionModal } from './components/ActionModal';
 import { HabitTracker } from './components/HabitTracker';
 import { DailyPlanner } from './components/DailyPlanner';
 import { FocusMode } from './components/FocusMode';
-import { Target, CheckCircle2, BarChart3, AlertTriangle, LayoutGrid, List, Clock, X } from 'lucide-react';
+import { Target, CheckCircle2, BarChart3, AlertTriangle, LayoutGrid, List, Clock, X, Cpu } from 'lucide-react';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useToast } from './components/ToastContext';
 import { applyAgentActions } from './agentReducer';
 
 import { AgentChat } from './components/AgentChat';
 import { DailyBrief } from './components/DailyBrief';
+import { CapabilityPanel } from './components/CapabilityPanel';
 
 export default function App() {
   const { addToast } = useToast();
@@ -31,6 +32,8 @@ export default function App() {
   const [sprintCount] = useLocalStorage('tempo_sprints', 0);
   const [habits] = useLocalStorage<any[]>('tempo_habits', []);
   const [agentLogs, setAgentLogs] = useLocalStorage<{timestamp: string, note: string}[]>('tempo_agent_logs', []);
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  const [showCapabilities, setShowCapabilities] = useState(false);
   const activeHabitsCount = habits.filter(h => h.streak > 0).length;
 
   useEffect(() => {
@@ -38,6 +41,26 @@ export default function App() {
       Notification.requestPermission().catch(console.error);
     }
   }, []);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') return;
+    fetch('/api/ai/status').then(async response => {
+      if (!response.ok) throw new Error('Status unavailable');
+      setAiStatus(await response.json());
+    }).catch(() => setAiStatus({ state: 'unavailable', provider: 'ollama', model: 'unknown', visionModel: 'unknown', ollama: false, text: false, vision: false, tools: false, detail: 'The local Tempo server is unavailable.' }));
+  }, []);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') return;
+    const shared = tasks.filter(task => task.snapbackEnabled).map(task => ({
+      id: task.id,
+      title: task.title,
+      nextAction: typeof task.subtasks?.[0] === 'string' ? task.subtasks[0] : task.subtasks?.[0]?.title || task.title,
+      priority: task.priority,
+      dueDate: task.dueDate,
+    }));
+    fetch('/api/internal/interop/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tasks: shared }) }).catch(() => undefined);
+  }, [tasks]);
 
   useEffect(() => {
     let changed = false;
@@ -175,7 +198,7 @@ export default function App() {
 
   const handleBrainDumpSubmit = async (text: string) => {
     try {
-      const response = await fetch('/api/gemini/parse', {
+      const response = await fetch('/api/ai/parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: text }),
@@ -199,16 +222,11 @@ export default function App() {
   const handleImageSubmit = async (base64: string, mimeType: string) => {
     try {
       addToast('Analyzing image...', 'info');
-      const response = await fetch('/api/gemini/parse-image', {
+      const response = await fetch('/api/ai/parse-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imagePart: {
-            inlineData: {
-              data: base64,
-              mimeType
-            }
-          }
+          image: { data: base64, mimeType }
         }),
       });
       const data = await response.json();
@@ -234,7 +252,7 @@ export default function App() {
     }
     setActionModal({ isOpen: true, taskTile: task.title, content: '', isLoading: true, taskId: task.id });
     try {
-      const response = await fetch('/api/gemini/execute', {
+      const response = await fetch('/api/ai/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -268,6 +286,31 @@ export default function App() {
       setTasks(prev => prev.filter(t => t.id !== taskId));
     }
   };
+
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') return;
+    const applyOutcomes = async () => {
+      try {
+        const response = await fetch('/api/internal/interop/outcomes');
+        if (!response.ok) return;
+        const data = await response.json();
+        const outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
+        const completedIds = new Set<string>();
+        outcomes.forEach((outcome: any) => {
+          if (outcome.type === 'task.completed' && typeof outcome.externalId === 'string') completedIds.add(outcome.externalId.replace(/^tempo:/, ''));
+        });
+        completedIds.forEach(handleComplete);
+        if (outcomes.length) {
+          await fetch('/api/internal/interop/outcomes/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKeys: outcomes.map((outcome: any) => outcome.idempotencyKey) }) });
+        }
+      } catch {
+        // Snapback is optional; local task workflows stay available when it is absent.
+      }
+    };
+    applyOutcomes();
+    const timer = window.setInterval(applyOutcomes, 5000);
+    return () => window.clearInterval(timer);
+  }, [tasks]);
 
   const handleUpdateTask = (updatedTask: Task) => {
     setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...updatedTask, lastTouched: new Date().toISOString() } : t));
@@ -378,6 +421,11 @@ export default function App() {
           </div>
           <p className="text-gray-500 font-medium">Your proactive priority assistant.</p>
         </div>
+        <button onClick={() => setShowCapabilities(true)} className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
+          <span className={`w-2 h-2 rounded-full ${aiStatus?.text ? 'bg-emerald-500' : aiStatus ? 'bg-red-500' : 'bg-amber-400'}`} />
+          <Cpu className="w-4 h-4" />
+          {aiStatus?.text ? aiStatus.model : 'Local capabilities'}
+        </button>
       </header>
 
       <DailyBrief tasks={tasks} />
@@ -385,7 +433,7 @@ export default function App() {
         <div className="space-y-12">
           <section className="space-y-6">
             <AgentChat tasks={tasks} onExecuteAgentActions={handleAgentActions} onPlanDay={() => { document.querySelector<HTMLButtonElement>('#plan-day-btn')?.click(); }} />
-            <BrainDump onSubmit={handleBrainDumpSubmit} onImageSubmit={handleImageSubmit} />
+            <BrainDump onSubmit={handleBrainDumpSubmit} onImageSubmit={handleImageSubmit} visionAvailable={Boolean(aiStatus?.vision)} visionModel={aiStatus?.visionModel} />
           </section>
 
           {atRiskTasks.length > 0 && (
@@ -603,6 +651,7 @@ export default function App() {
         onCompleteTask={handleComplete}
         onUpdateSubtask={handleUpdateSubtask}
       />
+      {showCapabilities && <CapabilityPanel status={aiStatus} onClose={() => setShowCapabilities(false)} />}
     </div>
   );
 }

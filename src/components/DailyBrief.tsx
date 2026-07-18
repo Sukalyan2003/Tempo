@@ -28,17 +28,17 @@ export function DailyBrief({ tasks }: DailyBriefProps) {
     setIsOpen(true);
     setIsLoading(true);
     try {
-      const res = await fetch('/api/gemini/agent', {
+      const res = await fetch('/api/ai/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: "Generate a daily brief. Summarize at-risk deadlines, propose a reflowed plan for today, and list 3 precise next actions. Use markdown.",
-          tasks
+          task: "Prepare today's local task brief",
+          action: `Summarize at-risk deadlines and list three precise next actions in Markdown. Tasks: ${JSON.stringify(tasks)}`
         })
       });
       const data = await res.json();
       if (res.ok && data.result) {
-        setBrief(data.result.text || "Daily brief ready.");
+        setBrief(data.result);
         setLastBriefDate(todayStr); // Only save on success
       }
     } catch (e) {

@@ -24,7 +24,7 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
     if (tasks.length === 0) return;
     setIsGenerating(true);
     try {
-      const response = await fetch('/api/gemini/schedule', {
+      const response = await fetch('/api/ai/schedule', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tasks }),

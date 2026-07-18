@@ -28,7 +28,7 @@ export function ActionModal({ isOpen, onClose, title, content, isLoading, onSave
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-12 text-gray-500 h-full">
               <div className="w-8 h-8 border-4 border-gray-200 border-t-indigo-600 rounded-full animate-spin mb-4"></div>
-              <p>Gemini is working on it...</p>
+              <p>Your local model is working on it...</p>
             </div>
           ) : content ? (
             <div className="prose prose-sm md:prose-base prose-indigo max-w-none">

@@ -5,9 +5,11 @@ import { useToast } from './ToastContext';
 interface BrainDumpProps {
   onSubmit: (text: string) => Promise<void>;
   onImageSubmit?: (base64: string, mimeType: string) => Promise<void>;
+  visionAvailable?: boolean;
+  visionModel?: string;
 }
 
-export function BrainDump({ onSubmit, onImageSubmit }: BrainDumpProps) {
+export function BrainDump({ onSubmit, onImageSubmit, visionAvailable = false, visionModel }: BrainDumpProps) {
   const { addToast } = useToast();
   const [text, setText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -61,27 +63,39 @@ export function BrainDump({ onSubmit, onImageSubmit }: BrainDumpProps) {
     const file = e.target.files?.[0];
     if (!file || !onImageSubmit) return;
 
-    if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
-      addToast('Please upload a valid image or PDF file.', 'error');
+    if (!visionAvailable) {
+      addToast(`Image extraction is unavailable. Install ${visionModel || 'the configured Ollama vision model'}.`, 'error');
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      addToast('File must be under 20MB.', 'error');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      addToast('Use a JPEG, PNG, or WebP image. PDFs require the document capability pack.', 'error');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      addToast('Image must be under 8 MB.', 'error');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = async () => {
+    const image = new Image();
+    image.onload = async () => {
       try {
         setIsSubmitting(true);
-        const base64WithScheme = reader.result as string;
+        const scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const outputType = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+        const base64WithScheme = canvas.toDataURL(outputType, 0.88);
         const base64Data = base64WithScheme.split(',')[1];
-        await onImageSubmit(base64Data, file.type);
+        await onImageSubmit(base64Data, outputType);
       } finally {
         setIsSubmitting(false);
+        URL.revokeObjectURL(image.src);
       }
     };
-    reader.readAsDataURL(file);
+    image.onerror = () => addToast('The selected image could not be decoded.', 'error');
+    image.src = URL.createObjectURL(file);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -106,7 +120,7 @@ export function BrainDump({ onSubmit, onImageSubmit }: BrainDumpProps) {
         Brain Dump
       </label>
       <p className="text-sm text-gray-500 mb-4">
-        Paste everything you need to do, upload a picture of your whiteboard, or speak your thoughts. Gemini will parse, prioritize, and structure your tasks automatically.
+        Paste everything you need to do. Tempo uses your local Ollama model to parse, prioritize, and structure tasks.
       </p>
       <div className="relative">
         <textarea
@@ -123,7 +137,7 @@ export function BrainDump({ onSubmit, onImageSubmit }: BrainDumpProps) {
             <>
               <input
                 type="file"
-                accept="image/*,application/pdf"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 ref={fileInputRef}
                 onChange={handleFileUpload}
@@ -131,9 +145,9 @@ export function BrainDump({ onSubmit, onImageSubmit }: BrainDumpProps) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={isSubmitting}
+                disabled={isSubmitting || !visionAvailable}
                 className="p-2 rounded-xl text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors disabled:opacity-50"
-                title="Upload document or image"
+                title={visionAvailable ? 'Upload image' : 'Install the configured vision model to upload images'}
               >
                 <ImagePlus className="w-5 h-5" />
               </button>

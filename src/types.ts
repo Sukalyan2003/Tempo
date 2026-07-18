@@ -18,6 +18,22 @@ export interface Task {
   dismissed?: boolean;
   createdAt?: string;
   lastTouched?: string;
+  snapbackEnabled?: boolean;
+}
+
+export type CapabilityState = 'available' | 'degraded' | 'unavailable';
+
+export interface AiStatus {
+  state: CapabilityState;
+  provider: 'ollama';
+  model: string;
+  visionModel: string;
+  ollama: boolean;
+  text: boolean;
+  vision: boolean;
+  tools: boolean;
+  detail?: string;
+  localTools?: { available: boolean; tools: Array<{ name: string; available: boolean }> };
 }
 
 export interface Habit {

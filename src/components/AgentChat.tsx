@@ -24,7 +24,7 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
     setAgentResponse('');
     setPendingActions([]);
     try {
-      const res = await fetch('/api/gemini/agent', {
+      const res = await fetch('/api/ai/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
