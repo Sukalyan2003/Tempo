@@ -50,6 +50,8 @@ Only tasks individually opted into “Share next action with Snapback” appear 
 
 ## Checks
 
+For automated checks and step-by-step manual exploration of every implemented layer, see [TESTING.md](TESTING.md).
+
 ```bash
 npm test
 npm run lint
