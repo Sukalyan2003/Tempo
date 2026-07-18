@@ -2,34 +2,37 @@ import { AiStatus, CapabilityState } from '../types';
 import { CheckCircle2, CircleAlert, CircleX, X } from 'lucide-react';
 
 interface CapabilityPanelProps { status: AiStatus | null; onClose: () => void }
-
-const future: Array<[string, CapabilityState, string]> = [
-  ['Brain-dump parsing', 'degraded', 'Available locally; smaller models may be less accurate.'],
-  ['Priority and deadline inference', 'degraded', 'Validated locally; deterministic date resolution is planned.'],
-  ['Subtask generation', 'degraded', 'Schema constrained; quality depends on the installed model.'],
-  ['Daily scheduling', 'degraded', 'Available; deterministic capacity scheduling is planned.'],
-  ['Draft generation', 'available', 'Local generation without current web knowledge.'],
-  ['Agent task commands', 'degraded', 'Bounded to three validated proposals and requires confirmation.'],
-  ['Current facts and citations', 'unavailable', 'Offline mode has no search or grounding provider.'],
-  ['PDF extraction and OCR', 'unavailable', 'Requires the optional document capability pack.'],
-  ['Fully local voice input', 'unavailable', 'Browser speech recognition may use an online service. Local Whisper is planned.'],
-  ['Semantic memory', 'unavailable', 'Optional local embedding index is planned.'],
-  ['Calendar and scoped files', 'unavailable', 'Permission-gated capability packs are planned.'],
-  ['Email, messages, and external writes', 'unavailable', 'Disabled until preview and per-call consent are implemented.'],
-  ['Multi-device access', 'unavailable', 'Strict offline Tempo binds to loopback.'],
-];
+type CapabilityRow = [string, CapabilityState, string];
 
 const icons = { available: CheckCircle2, degraded: CircleAlert, unavailable: CircleX };
 const colors = { available: 'text-emerald-600 bg-emerald-50', degraded: 'text-amber-600 bg-amber-50', unavailable: 'text-gray-500 bg-gray-100' };
 
 export function CapabilityPanel({ status, onClose }: CapabilityPanelProps) {
-  const visionState: CapabilityState = status?.vision ? 'available' : 'unavailable';
-  const localToolsReady = Boolean(status?.localTools?.available);
-  const rows: Array<[string, CapabilityState, string]> = [
-    ['Ollama text model', status?.text ? 'available' : 'unavailable', status?.detail || 'Checking local Ollama…'],
-    ['Image extraction', visionState, status?.vision ? `Ready with ${status.visionModel}.` : `Install ${status?.visionModel || 'the configured vision model'} to enable.`],
-    ['Deterministic local tools', localToolsReady ? 'available' : 'unavailable', localToolsReady ? 'The authenticated loopback date, schedule, and scoped-file service is ready.' : 'Start the optional Python tool service to enable deterministic helpers.'],
-    ...future,
+  const toolAvailable = (name: string) => Boolean(status?.localTools?.available && status.localTools.tools.some((tool) => tool.name === name && tool.available));
+  const dateReady = toolAvailable('datetime.resolve.v1');
+  const scheduleReady = toolAvailable('schedule.build.v1');
+  const rows: CapabilityRow[] = [
+    ['Brain-dump parsing', status?.text ? 'degraded' : 'unavailable', status?.text ? 'Available locally with schema validation; smaller models may be less accurate.' : 'Requires the configured Ollama text model.'],
+    ['Priority and urgency inference', status?.text ? 'degraded' : 'unavailable', 'Model inference is range-checked, but smaller models can classify inconsistently.'],
+    ['Deadline extraction', status?.text && dateReady ? 'degraded' : 'unavailable', dateReady ? 'Relative dates use a deterministic resolver; unsupported phrases are removed with a warning.' : 'Start the Python tool service to verify relative dates.'],
+    ['Subtask generation', status?.text ? 'degraded' : 'unavailable', 'Schema constrained; detail and repetition still depend on the installed model.'],
+    ['Daily scheduling', scheduleReady ? 'available' : 'unavailable', scheduleReady ? 'Capacity, estimates, urgency, deadlines, and breaks are calculated deterministically.' : 'Start the Python tool service to build feasible schedules.'],
+    ['Draft generation', status?.text ? 'available' : 'unavailable', 'Local generation is available without current web knowledge.'],
+    ['Agent task commands', status?.text ? 'degraded' : 'unavailable', 'Bounded to three validated proposals; task mutations still require confirmation.'],
+    ['Current facts', 'unavailable', 'Offline mode has no internet search capability.'],
+    ['Real links and citations', 'unavailable', 'No source-tracked search and retrieval pipeline is installed.'],
+    ['Image extraction', status?.vision ? 'available' : 'unavailable', status?.vision ? `Ready with ${status.visionModel}; images are resized and the model unloads after use.` : `Install ${status?.visionModel || 'the configured vision model'} to enable.`],
+    ['PDF extraction', 'unavailable', 'PDFs require native text extraction; they are not sent through image upload.'],
+    ['Scanned-document OCR', 'unavailable', 'The local OCR capability pack is not implemented.'],
+    ['Voice input', 'unavailable', 'Browser recognition is not guaranteed offline; local Whisper is not implemented.'],
+    ['Semantic memory', 'unavailable', 'The optional local embedding index is not implemented.'],
+    ['Calendar awareness', 'unavailable', 'No local ICS or optional CalDAV connector is implemented.'],
+    ['Email or message actions', 'unavailable', 'No permission-gated external action layer is implemented.'],
+    ['Local file assistance', 'unavailable', 'Low-level scoped tools exist, but the required picker, preview, and approval workflow is not implemented.'],
+    ['Multi-device access', 'unavailable', 'Strict offline Tempo binds to loopback.'],
+    ['Cloud deployment', 'unavailable', 'Intentionally excluded from the local Ollama deployment profile.'],
+    ['Parallel AI requests', 'degraded', `Inference is serialized for limited VRAM. ${status?.queue.running ? 'One request is running' : 'No request is running'}; ${status?.queue.pending ?? 0} queued.`],
+    ['Gemini-level output quality', 'degraded', 'Not guaranteed with a smaller quantized model; validation and deterministic helpers reduce failure modes.'],
   ];
   return (
     <div className="fixed inset-0 z-50 bg-gray-950/40 backdrop-blur-sm p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="capabilities-title">
@@ -37,6 +40,12 @@ export function CapabilityPanel({ status, onClose }: CapabilityPanelProps) {
         <div className="p-6 border-b border-gray-100 flex items-start justify-between gap-4">
           <div><h2 id="capabilities-title" className="text-2xl font-bold">Local capabilities</h2><p className="text-sm text-gray-500 mt-1">Offline is the default. Unavailable features never run silently.</p></div>
           <button onClick={onClose} aria-label="Close capabilities" className="p-2 text-gray-500 hover:bg-gray-100 rounded-xl"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="px-6 py-4 border-b border-gray-100 text-sm text-gray-600 grid sm:grid-cols-2 gap-2">
+          <div><span className="font-medium text-gray-900">Model:</span> {status?.model || 'checking'}</div>
+          <div><span className="font-medium text-gray-900">Digest:</span> {status?.modelDigest ? status.modelDigest.slice(0, 19) : 'unavailable'}</div>
+          <div><span className="font-medium text-gray-900">Prompt:</span> {status?.promptVersion || 'unavailable'}</div>
+          <div><span className="font-medium text-gray-900">Last inference:</span> {status?.lastInference ? `${status.lastInference.outcome}, ${status.lastInference.latencyMs} ms` : 'none this session'}</div>
         </div>
         <div className="p-6 space-y-3">
           {rows.map(([name, state, detail]) => { const Icon = icons[state]; return (

@@ -14,8 +14,8 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Retry invalid structured responses at most twice with correction feedback.
 - [x] Serialize model inference, cancel abandoned requests, and expose queue state.
 - [x] Report model digest, prompt version, and privacy-safe latency/outcome diagnostics.
-- [ ] Show every feature-loss-register item in the capability panel.
-- [ ] Add automated vision request coverage and document the installed-model smoke test.
+- [x] Show every feature-loss-register item in the capability panel.
+- [~] Add automated vision request coverage and document the installed-model smoke test (request lifecycle covered; installed-model smoke instructions pending).
 
 ## 2. Capability tool contract and consent
 

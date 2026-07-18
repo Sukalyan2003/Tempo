@@ -42,12 +42,16 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    if (import.meta.env.MODE === 'test') return;
+  const refreshAiStatus = () => {
     fetch('/api/ai/status').then(async response => {
       if (!response.ok) throw new Error('Status unavailable');
       setAiStatus(await response.json());
     }).catch(() => setAiStatus({ state: 'unavailable', provider: 'ollama', model: 'unknown', visionModel: 'unknown', ollama: false, text: false, vision: false, tools: false, queue: { running: false, pending: 0 }, promptVersion: 'unknown', detail: 'The local Tempo server is unavailable.' }));
+  };
+
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') return;
+    refreshAiStatus();
   }, []);
 
   useEffect(() => {
@@ -424,7 +428,7 @@ export default function App() {
           </div>
           <p className="text-gray-500 font-medium">Your proactive priority assistant.</p>
         </div>
-        <button onClick={() => setShowCapabilities(true)} className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
+        <button onClick={() => { setShowCapabilities(true); refreshAiStatus(); }} className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
           <span className={`w-2 h-2 rounded-full ${aiStatus?.text ? 'bg-emerald-500' : aiStatus ? 'bg-red-500' : 'bg-amber-400'}`} />
           <Cpu className="w-4 h-4" />
           {aiStatus?.text ? aiStatus.model : 'Local capabilities'}
