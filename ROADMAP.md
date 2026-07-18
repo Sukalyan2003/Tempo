@@ -1,0 +1,92 @@
+# Tempo implementation roadmap
+
+This file is the living source of progress for the offline Tempo, capability-pack, and Snapback integration plan. Update the checkboxes and notes in the same commit as each implementation change.
+
+Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
+
+## 1. Deterministic offline core
+
+- [x] Provider-neutral AI interface and local Ollama provider.
+- [x] Stable `/api/ai/*` routes and local structured-response validation.
+- [x] Optional vision detection, input limits, resizing, and model unload.
+- [ ] Reconcile relative deadlines with `datetime.resolve.v1`.
+- [ ] Build daily plans with `schedule.build.v1` rather than model arithmetic.
+- [ ] Retry invalid structured responses at most twice with correction feedback.
+- [ ] Serialize model inference, cancel abandoned requests, and expose queue state.
+- [ ] Report model digest, prompt version, and privacy-safe latency/outcome diagnostics.
+- [ ] Show every feature-loss-register item in the capability panel.
+- [ ] Add automated vision request coverage and document the installed-model smoke test.
+
+## 2. Capability tool contract and consent
+
+- [~] Authenticated loopback Node policy layer and Python tool service.
+- [~] Deterministic date, schedule, scoped file-read, and create-only draft tools.
+- [ ] Formal immutable input/output schemas for every tool version.
+- [ ] Validate tool results in Node and standardize provenance, warnings, and truncation.
+- [ ] Add preview and one-call approval UI for sensitive reads and external writes.
+- [ ] Add redacted audit records and invalidate approval when arguments change.
+- [ ] Connect relevant approved local tools to agent workflows.
+
+## 3. Documents and speech
+
+- [ ] Implement embedded PDF text and metadata extraction.
+- [ ] Implement local OCR for scanned PDFs and images.
+- [ ] Implement Faster Whisper transcription with INT8 and CPU fallback.
+- [ ] Add resource limits, fixtures, and extraction/transcription quality tests.
+
+## 4. Internet research and citations
+
+- [ ] Implement approval-gated SearXNG search.
+- [ ] Implement safe webpage retrieval with redirect and SSRF protection.
+- [ ] Extract readable text and preserve source metadata.
+- [ ] Generate citations from retrieved provenance.
+- [ ] Isolate fetched prompt injection and disable all network tools offline.
+
+## 5. Local semantic memory
+
+- [ ] Add `qwen3-embedding:0.6b` embedding support.
+- [ ] Store selected-source chunks, hashes, timestamps, and embeddings in SQLite.
+- [ ] Re-index changed sources only and show retrieval attribution.
+- [ ] Support source deletion and full index rebuild.
+
+## 6. Calendar, files, and external actions
+
+- [ ] Add configured-root file selection and draft-write previews.
+- [ ] Add local ICS read/create and optional CalDAV synchronization.
+- [ ] Add separate email draft and always-confirmed send tools.
+- [ ] Add approved URL opening and note/task artifact creation.
+- [ ] Add JSON, Markdown, and ICS import/export.
+- [ ] Protect every outward write with confirmation and idempotency.
+
+## 7. Weak-model orchestration
+
+- [~] Schema-constrained agent proposals, local validation, and three-call limit.
+- [ ] Present only request-relevant tools.
+- [ ] Separate tool proposal from execution and return source-labelled results.
+- [ ] Retry invalid calls at most twice and require approval after target changes.
+- [ ] Persist recoverable workflows and cancel repeated invalid calls.
+
+## 8. Snapback interoperability
+
+- [~] Versioned OpenAPI contract, token guard, task opt-in, and idempotent outcomes.
+- [ ] Advertise only implemented handshake capabilities.
+- [ ] Persist revisions, cursors, commands, and outcomes across restarts.
+- [ ] Implement focus and snooze command behavior, rate limits, and retry backoff.
+- [ ] Add pairing-token generation, secure storage, and rotation.
+- [ ] Implement Snapback `TempoConnector`, legacy connector, and capability registry.
+- [ ] Cache task snapshots and replay queued outcomes after reconnect.
+
+## 9. Evaluation and safety
+
+- [~] Versioned golden-case dataset.
+- [ ] Add an executable evaluation runner with model/prompt/tool versions and latency.
+- [ ] Cover malformed output, dates, schedules, OCR, citations, and prompt injection.
+- [ ] Test consent, changed arguments, offline network blocking, SSRF, and file roots.
+- [ ] Test redacted logs and external-write idempotency.
+- [ ] Run the complete Snapback compatibility and token-rotation matrix.
+
+## 10. Optional multi-device synchronization
+
+- [ ] Design a separate authenticated synchronization profile.
+- [ ] Preserve loopback-only strict offline mode as the default.
+- [ ] Define conflict handling, encryption, and recovery behavior before implementation.
