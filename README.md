@@ -65,26 +65,24 @@ The Node process owns consent, validation, orchestration, model communication, a
 - [Ollama](https://ollama.com/)
 - [uv](https://docs.astral.sh/uv/) for the optional deterministic tool service
 
-Install the model and locked dependencies:
+Install the model and locked dependencies, then generate an ignored local `.env` with a random loopback token:
 
 ```bash
 ollama pull qwen3:4b-instruct
 npm ci
 cd tools && uv sync --locked && cd ..
+npm run setup:local
 ```
 
-Start the deterministic tool service in terminal A. Generate a real random token for regular use; this literal is only for a disposable loopback demo:
+Start the deterministic tool service in terminal A:
 
 ```bash
-cd tools
-TEMPO_TOOLS_TOKEN=tempo-local-demo-only uv run tempo-tools
+npm run tools
 ```
 
-Start Tempo with the same token in terminal B:
+Start Tempo in terminal B. It loads the same root `.env` automatically:
 
 ```bash
-TEMPO_TOOLS_TOKEN=tempo-local-demo-only \
-TEMPO_TIMEZONE=UTC \
 npm run dev
 ```
 

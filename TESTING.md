@@ -43,24 +43,22 @@ npm ci
 cd tools
 uv sync --locked
 cd ..
+npm run setup:local
 ```
 
-Start the Python tools in terminal A. The literal token below is disposable and intended only for loopback exploration:
+Start the Python tools in terminal A:
 
 ```bash
-cd tools
-TEMPO_TOOLS_TOKEN=tempo-manual-local-only uv run tempo-tools
+npm run tools
 ```
 
-Start Tempo with the same tool token in terminal B:
+Start Tempo in terminal B. Both processes load the generated root `.env`:
 
 ```bash
-TEMPO_TOOLS_TOKEN=tempo-manual-local-only \
-TEMPO_TIMEZONE=UTC \
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000`. Do not reuse these example tokens outside this local test.
+Open `http://127.0.0.1:3000`. The generated token remains ignored and local to this checkout.
 
 ## 3. Provider and capability status
 

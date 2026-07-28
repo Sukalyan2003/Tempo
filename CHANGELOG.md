@@ -13,6 +13,7 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Browser-local tasks, drafts, schedules, habits, focus history, escalation, notifications, and daily-brief cache.
 - GitHub Actions checks for TypeScript, application tests, production builds, Python tests, and downloadable local-runtime artifacts.
 - Architecture, manual testing, roadmap, and deferred-integration documentation.
+- Local setup commands that generate an ignored random-token `.env` shared by Tempo and the Python service.
 
 ### Changed
 

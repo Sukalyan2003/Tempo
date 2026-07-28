@@ -1,9 +1,13 @@
 import express, { NextFunction, Request, Response } from "express";
+import { existsSync } from "node:fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { AiProviderError, OllamaAiProvider } from "./server/aiProvider.js";
 import { buildDeterministicSchedule, reconcileTaskDeadlines } from "./server/deterministic.js";
 import { executeLocalTool, localToolStatus } from "./server/toolService.js";
+
+const envPath = path.join(process.cwd(), ".env");
+if (existsSync(envPath)) process.loadEnvFile(envPath);
 
 const provider = new OllamaAiProvider();
 

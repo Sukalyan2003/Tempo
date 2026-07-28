@@ -12,6 +12,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Automated TypeScript, UI, Python, build, audit, and diff verification.
 - [x] GitHub Actions CI with verified local-runtime artifact delivery.
 - [x] Portfolio README, architecture diagrams, test guide, changelog, and honest scope statement.
+- [x] Reproducible local setup with an ignored random-token `.env` shared by Node and Python services.
 
 ## 1. Deterministic offline core
 
