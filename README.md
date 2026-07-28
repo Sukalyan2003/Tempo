@@ -154,17 +154,16 @@ git diff --check
 
 ## Continuous integration and delivery
 
-Every push and pull request to `main` runs the GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.yml):
+Every push and pull request to `main` runs the gated GitHub Actions workflow in [.github/workflows/ci.yml](.github/workflows/ci.yml):
 
 ```mermaid
 flowchart LR
-    P[Push or pull request] --> N[Node 22 job]
-    P --> Y[Python 3.11 job]
-    N --> I[npm ci]
-    I --> T[Type-check and Vitest]
-    T --> B[Production build]
+    P[Push or pull request] --> I[Locked install]
+    I --> S[Security audit]
+    S --> T[Type-check and Vitest]
+    T --> U[Python 3.11 tests]
+    U --> B[Production build]
     B --> A[14-day local-runtime artifact]
-    Y --> U[Python unit tests]
 ```
 
 The delivered artifact contains the compiled frontend/server bundle, locked Node manifest, environment template, and run documentation. Tempo intentionally has no public-host deployment step because its production profile depends on local Ollama and loopback-only services.

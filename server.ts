@@ -81,6 +81,8 @@ async function startServer() {
     res.status(500).json({ error: "Unexpected local server error.", code: "INTERNAL_ERROR" });
   });
 
+  app.use("/api", (_req, res) => res.status(404).json({ error: "Unknown API route.", code: "NOT_FOUND" }));
+
   if (process.env.npm_lifecycle_event === "dev") {
     const vite = await createViteServer({ server: { middlewareMode: true, host: "127.0.0.1", hmr: { host: "127.0.0.1" } }, appType: "spa" });
     app.use(vite.middlewares);
