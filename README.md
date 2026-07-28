@@ -34,19 +34,9 @@ uv run tempo-tools
 
 It binds to `127.0.0.1:8765` and exposes `GET /health`, `GET /v1/capabilities`, and `POST /v1/tools/execute`. Start Tempo with the same `TEMPO_TOOLS_TOKEN`; its Node policy layer proxies registered calls at `/api/tools/*` and requires explicit per-call approval for sensitive reads and writes. PDF extraction, OCR, and local Whisper are listed as unavailable until their optional backends are installed; Tempo never pretends they ran.
 
-## Snapback interoperability
+## Future integrations
 
-Set a random `TEMPO_INTEGRATION_TOKEN` in the process environment to enable the versioned loopback API. Send it only in the `Authorization: Bearer …` header. The token is never accepted in URLs or logged.
-
-The v1 endpoints are:
-
-- `GET /api/interop/v1/hello`
-- `GET /api/interop/v1/tasks`
-- `GET /api/interop/v1/commands?after=<cursor>`
-- `POST /api/interop/v1/commands/ack`
-- `POST /api/interop/v1/outcomes`
-
-Only tasks individually opted into “Share next action with Snapback” appear in snapshots. The authoritative contract is [contracts/tempo-interop-v1.openapi.yaml](contracts/tempo-interop-v1.openapi.yaml). `/v1` permits additive optional fields; breaking changes require `/v2`.
+Snapback interoperability is intentionally not part of the active MVP. Its domain boundary, proposed protocol, security requirements, durable delivery model, acceptance matrix, and historical prototype recovery instructions are preserved in [docs/FUTURE_SNAPBACK.md](docs/FUTURE_SNAPBACK.md).
 
 ## Checks
 

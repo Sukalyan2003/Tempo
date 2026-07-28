@@ -3,7 +3,6 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { AiProviderError, OllamaAiProvider } from "./server/aiProvider.js";
 import { buildDeterministicSchedule, reconcileTaskDeadlines } from "./server/deterministic.js";
-import { acknowledgeInteropOutcomes, createInteropRouter, pendingInteropOutcomes, syncInteropTasks } from "./server/interop.js";
 import { executeLocalTool, localToolStatus } from "./server/toolService.js";
 
 const provider = new OllamaAiProvider();
@@ -74,20 +73,6 @@ async function startServer() {
   app.post("/api/tools/execute", async (req, res, next) => {
     try { res.json(await executeLocalTool(requireObject(req))); } catch (error) { next(error); }
   });
-
-  app.post("/api/internal/interop/tasks", (req, res, next) => {
-    try {
-      const origin = req.get("origin");
-      if (origin && new URL(origin).hostname !== req.hostname) return res.status(403).json({ error: "Cross-origin task synchronization is forbidden." });
-      syncInteropTasks(requireObject(req).tasks);
-      res.status(204).end();
-    } catch (error) { next(error); }
-  });
-  app.get("/api/internal/interop/outcomes", (_req, res) => res.json({ outcomes: pendingInteropOutcomes() }));
-  app.post("/api/internal/interop/outcomes/ack", (req, res, next) => {
-    try { acknowledgeInteropOutcomes(requireObject(req).idempotencyKeys); res.status(204).end(); } catch (error) { next(error); }
-  });
-  app.use("/api/interop/v1", createInteropRouter());
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (error instanceof AiProviderError) return res.status(error.statusCode).json({ error: error.message, code: error.code });

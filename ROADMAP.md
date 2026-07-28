@@ -1,6 +1,6 @@
 # Tempo implementation roadmap
 
-This file is the living source of progress for the offline Tempo, capability-pack, and Snapback integration plan. Update the checkboxes and notes in the same commit as each implementation change.
+This file is the living source of progress for Tempo's offline core, capability packs, and explicitly deferred integrations. Update the checkboxes and notes in the same commit as each implementation change.
 
 Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 
@@ -69,9 +69,11 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [ ] Retry invalid calls at most twice and require approval after target changes.
 - [ ] Persist recoverable workflows and cancel repeated invalid calls.
 
-## 8. Snapback interoperability
+## 8. Future Snapback interoperability
 
-- [~] Versioned OpenAPI contract, token guard, task opt-in, and idempotent outcomes.
+Snapback is not part of the active Tempo MVP. The historical prototype, corrected design, recovery references, security requirements, and acceptance matrix are documented in [docs/FUTURE_SNAPBACK.md](docs/FUTURE_SNAPBACK.md).
+
+- [ ] Recreate and test the versioned OpenAPI contract before restoring runtime routes.
 - [ ] Advertise only implemented handshake capabilities.
 - [ ] Persist revisions, cursors, commands, and outcomes across restarts.
 - [ ] Implement focus and snooze command behavior, rate limits, and retry backoff.

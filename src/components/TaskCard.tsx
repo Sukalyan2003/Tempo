@@ -85,17 +85,6 @@ export function TaskCard({ task, onExecute, onComplete, onFocus, onUpdate }: Tas
         </button>
       </div>
 
-      {onUpdate && (
-        <button
-          type="button"
-          aria-pressed={Boolean(task.snapbackEnabled)}
-          onClick={() => onUpdate({ ...task, snapbackEnabled: !task.snapbackEnabled })}
-          className={`w-fit px-2.5 py-1.5 rounded-lg text-xs border transition-colors ${task.snapbackEnabled ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}
-        >
-          {task.snapbackEnabled ? 'Shared with Snapback' : 'Share next action with Snapback'}
-        </button>
-      )}
-
       {subtasks.length > 0 && (
         <div className="bg-white/60 p-3 rounded-xl border border-gray-100">
           <p className="text-xs font-semibold text-gray-900 mb-2 uppercase tracking-wide">Suggested Steps</p>

@@ -18,7 +18,6 @@ export interface Task {
   dismissed?: boolean;
   createdAt?: string;
   lastTouched?: string;
-  snapbackEnabled?: boolean;
 }
 
 export type CapabilityState = 'available' | 'degraded' | 'unavailable';

@@ -1,6 +1,6 @@
 # Tempo exploration and test guide
 
-This guide covers the behavior implemented so far. Run the automated suite first, then use the manual scenarios to understand how the Node policy layer, Ollama provider, Python tools, UI, and Snapback protocol fit together.
+This guide covers the behavior implemented so far. Run the automated suite first, then use the manual scenarios to understand how the Node policy layer, Ollama provider, Python tools, and UI fit together.
 
 ## 1. Automated verification
 
@@ -56,7 +56,6 @@ Start Tempo with the same tool token in terminal B:
 
 ```bash
 TEMPO_TOOLS_TOKEN=tempo-manual-local-only \
-TEMPO_INTEGRATION_TOKEN=tempo-snapback-manual-only \
 TEMPO_TIMEZONE=UTC \
 npm run dev
 ```
@@ -248,39 +247,7 @@ curl -i http://127.0.0.1:3000/api/tools/execute \
 
 Verify that Node rejects it with HTTP 403 before Python reads anything. The existing Python tests additionally verify configured-root enforcement. The UI approval and path-picker workflow is not implemented yet, so do not treat low-level file tools as an available product feature.
 
-## 12. Implemented Snapback subset
-
-The implemented subset is task snapshot reading and idempotent task-completion outcomes. Focus and snooze commands are not implemented yet even though the current handshake contract still lists them; that mismatch is tracked in `ROADMAP.md`.
-
-After opting a task into **Share next action with Snapback**, inspect the snapshot:
-
-```bash
-curl -s http://127.0.0.1:3000/api/interop/v1/tasks \
-  -H 'Authorization: Bearer tempo-snapback-manual-only' \
-  | python3 -m json.tool
-```
-
-Verify that:
-
-- only opted-in tasks appear;
-- IDs are namespaced as `tempo:<id>`;
-- the snapshot exposes a small next action rather than the complete internal task object;
-- revisions increase monotonically while the process is running;
-- a missing or invalid bearer token is rejected.
-
-Copy an external task ID from the snapshot and submit a completion outcome:
-
-```bash
-curl -s http://127.0.0.1:3000/api/interop/v1/outcomes \
-  -H 'Authorization: Bearer tempo-snapback-manual-only' \
-  -H 'Content-Type: application/json' \
-  -d '{"outcomes":[{"id":"manual-outcome-1","idempotencyKey":"manual-key-1","type":"task.completed","externalId":"tempo:REPLACE_WITH_TASK_ID","occurredAt":"2026-07-18T12:00:00Z"}]}' \
-  | python3 -m json.tool
-```
-
-Within about five seconds, Tempo should complete the matching task. Replaying the same idempotency key must not apply the completion twice. Restarting Tempo currently clears interoperability state; persistence is future work.
-
-## 13. Browser-local behavior independent of AI
+## 12. Browser-local behavior independent of AI
 
 These behaviors should continue working with Ollama and the Python service stopped:
 
@@ -294,7 +261,7 @@ These behaviors should continue working with Ollama and the Python service stopp
 
 Reload the page after changing each data type and verify it remains. Clear site storage only when you intentionally want to reset the test data.
 
-## 14. Offline boundary check
+## 13. Offline boundary check
 
 Open browser developer tools, select the Network panel, and exercise parsing, scheduling, vision, and capability status. Runtime requests should target only `127.0.0.1`/`localhost`. No Gemini, Google Search, or other cloud-model request should appear.
 
@@ -310,6 +277,5 @@ Expected result: no matches.
 
 - The deterministic date resolver intentionally supports a bounded phrase set.
 - The Python service is required for verified relative dates and feasible schedules.
-- Schedule state is browser-local; interoperability queues are still process-memory-only.
-- Focus and snooze interoperability capabilities are not implemented.
+- Snapback interoperability is design-only future work and has no active runtime surface.
 - PDF, OCR, local Whisper, web research, citations, semantic memory, calendar connectors, and external-action UI are future roadmap work.

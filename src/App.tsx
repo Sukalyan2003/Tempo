@@ -55,18 +55,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (import.meta.env.MODE === 'test') return;
-    const shared = tasks.filter(task => task.snapbackEnabled).map(task => ({
-      id: task.id,
-      title: task.title,
-      nextAction: typeof task.subtasks?.[0] === 'string' ? task.subtasks[0] : task.subtasks?.[0]?.title || task.title,
-      priority: task.priority,
-      dueDate: task.dueDate,
-    }));
-    fetch('/api/internal/interop/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tasks: shared }) }).catch(() => undefined);
-  }, [tasks]);
-
-  useEffect(() => {
     let changed = false;
     const now = new Date();
     
@@ -293,31 +281,6 @@ export default function App() {
       setTasks(prev => prev.filter(t => t.id !== taskId));
     }
   };
-
-  useEffect(() => {
-    if (import.meta.env.MODE === 'test') return;
-    const applyOutcomes = async () => {
-      try {
-        const response = await fetch('/api/internal/interop/outcomes');
-        if (!response.ok) return;
-        const data = await response.json();
-        const outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
-        const completedIds = new Set<string>();
-        outcomes.forEach((outcome: any) => {
-          if (outcome.type === 'task.completed' && typeof outcome.externalId === 'string') completedIds.add(outcome.externalId.replace(/^tempo:/, ''));
-        });
-        completedIds.forEach(handleComplete);
-        if (outcomes.length) {
-          await fetch('/api/internal/interop/outcomes/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKeys: outcomes.map((outcome: any) => outcome.idempotencyKey) }) });
-        }
-      } catch {
-        // Snapback is optional; local task workflows stay available when it is absent.
-      }
-    };
-    applyOutcomes();
-    const timer = window.setInterval(applyOutcomes, 5000);
-    return () => window.clearInterval(timer);
-  }, [tasks]);
 
   const handleUpdateTask = (updatedTask: Task) => {
     setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...updatedTask, lastTouched: new Date().toISOString() } : t));
