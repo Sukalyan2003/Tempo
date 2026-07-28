@@ -10,6 +10,7 @@ import { Target, CheckCircle2, BarChart3, AlertTriangle, LayoutGrid, List, Clock
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useToast } from './components/ToastContext';
 import { applyAgentActions } from './agentReducer';
+import { formatGeneratedContent } from './generatedContent';
 
 import { AgentChat } from './components/AgentChat';
 import { DailyBrief } from './components/DailyBrief';
@@ -242,7 +243,7 @@ export default function App() {
 
   const handleExecute = async (task: Task) => {
     if (task.draft) {
-      setActionModal({ isOpen: true, taskTile: task.title, content: task.draft, isLoading: false, taskId: task.id });
+      setActionModal({ isOpen: true, taskTile: task.title, content: formatGeneratedContent(task.draft, { hideTaskMetadata: true }), isLoading: false, taskId: task.id });
       return;
     }
     setActionModal({ isOpen: true, taskTile: task.title, content: '', isLoading: true, taskId: task.id });
@@ -257,7 +258,7 @@ export default function App() {
       });
       const data = await response.json();
       if (response.ok && data.result) {
-        setActionModal((prev) => ({ ...prev, content: data.result, isLoading: false }));
+        setActionModal((prev) => ({ ...prev, content: formatGeneratedContent(data.result, { hideTaskMetadata: true }), isLoading: false }));
         if (data.citations && data.citations.length > 0) {
            addToast(`Grounded sources: ${data.citations[0]}`, 'success');
         }

@@ -4,6 +4,28 @@ import { AgentChat } from '../components/AgentChat';
 import { ToastProvider } from '../components/ToastContext';
 
 describe('AgentChat', () => {
+  it('formats a structured answer instead of displaying raw JSON', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        calls: [{ name: 'answer', args: { message: '{"answer":"Start with the report."}' } }],
+      }),
+    });
+
+    render(
+      <ToastProvider>
+        <AgentChat tasks={[]} onExecuteAgentActions={vi.fn()} onPlanDay={vi.fn()} />
+      </ToastProvider>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\./i), { target: { value: 'What should I do?' } });
+    fireEvent.click(screen.getByRole('button', { name: /send command/i }));
+
+    expect(await screen.findByText('Answer:')).toBeInTheDocument();
+    expect(screen.getByText('Start with the report.')).toBeInTheDocument();
+    expect(screen.queryByText(/"answer"/)).not.toBeInTheDocument();
+  });
+
   it('holds multi-action results pending until approval, not calling reducer beforehand', async () => {
     // Mock fetch to return a mutative action
     global.fetch = vi.fn().mockResolvedValue({

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Send, Loader2, Bot, Check, X } from 'lucide-react';
 import { useToast } from './ToastContext';
 import { Task } from '../types';
+import Markdown from 'react-markdown';
+import { formatGeneratedContent } from '../generatedContent';
 
 interface AgentChatProps {
   tasks: Task[];
@@ -44,7 +46,7 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
       const planDayAction = actions.find((a: any) => a.name === 'planDay');
       
       if (answerAction && answerAction.args?.message) {
-        setAgentResponse(answerAction.args.message);
+        setAgentResponse(formatGeneratedContent(answerAction.args.message));
       } else if (!mutativeActions.length && !planDayAction) {
         setAgentResponse("I have processed your request.");
       }
@@ -105,8 +107,8 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
       </form>
 
       {agentResponse && !pendingActions.length && (
-        <div className="mt-4 p-4 bg-indigo-50/50 rounded-2xl text-sm text-indigo-900 border border-indigo-100">
-          {agentResponse}
+        <div className="mt-4 p-4 bg-indigo-50/50 rounded-2xl text-sm text-indigo-900 border border-indigo-100 prose prose-sm prose-indigo max-w-none">
+          <Markdown>{agentResponse}</Markdown>
         </div>
       )}
 

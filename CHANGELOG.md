@@ -28,4 +28,6 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Unsupported relative dates lose unverified due dates and produce visible warnings.
 - Work that does not fit the configured day is reported rather than silently omitted.
 - JSON-shaped daily briefs render as readable Markdown.
+- JSON-shaped task enrichments, saved drafts, and conversational answers render as readable Markdown instead of raw model output.
+- Draft generation explicitly excludes task metadata, preventing enrichment output from presenting invented priorities or dates.
 - Current npm dependency advisories were resolved in the locked dependency graph.

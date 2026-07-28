@@ -168,6 +168,8 @@ To test overflow, create two tasks with 480-minute estimates. Only feasible work
 
 Select **Generate daily brief** with several at-risk tasks. No brief request should run automatically at startup. The result should render headings and readable lists; JSON-shaped model output must be normalized rather than displayed as braces or property names. Select **Cancel** during generation to abort the request, then verify that a completed brief opens from its same-day cache without another model call.
 
+Select **Enrich** on a task and verify the artifact appears as readable headings, paragraphs, and lists. It must not show raw JSON, and model-generated priority, deadline, due-date, urgency, or status fields must not appear in the draft. Save the draft, close it, and reopen it to verify saved and legacy JSON-shaped drafts are normalized too. Ask Tempo a non-mutating question and verify a JSON-shaped answer is likewise rendered as readable content.
+
 ## 7. Structured-output correction
 
 The deterministic automated test uses a fake local Ollama response: the first response is malformed and the second is valid. Run it directly:

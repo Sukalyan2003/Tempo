@@ -66,6 +66,22 @@ describe('OllamaAiProvider validation', () => {
     expect(console.info).not.toHaveBeenCalledWith(expect.stringContaining('Private task'));
   });
 
+  it('requests readable draft content without task metadata', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    let chatBody: any;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
+      chatBody = JSON.parse(String(init?.body));
+      return jsonResponse({ message: { content: '## Draft' } });
+    });
+
+    const provider = new OllamaAiProvider();
+    await provider.createDraft({ task: 'Organize desk drawer', action: 'Create a guide' });
+
+    expect(chatBody.messages[1].content).toContain('Return readable Markdown only, never JSON.');
+    expect(chatBody.messages[1].content).toContain('Do not add or change task metadata');
+  });
+
   it('sends vision inputs locally and unloads the vision model after use', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const chatBodies: any[] = [];

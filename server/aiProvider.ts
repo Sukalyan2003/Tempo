@@ -248,7 +248,7 @@ export class OllamaAiProvider implements AiProvider {
     return this.structured(`Current time: ${new Date().toISOString()}\n${context || "Extract actionable tasks from this image."}`, taskSchema, validateTasks, this.visionModel, [input.data], signal);
   }
   async createDraft(input: DraftRequest, signal?: AbortSignal): Promise<string> {
-    return this.chat(`Task: ${text(input.task, "task")}\nRequested action: ${text(input.action, "action")}\nCreate the useful first artifact. Do not invent current facts, links, or citations.`, undefined, undefined, undefined, signal);
+    return this.chat(`Task: ${text(input.task, "task")}\nRequested action: ${text(input.action, "action")}\nCreate the useful first artifact. Return readable Markdown only, never JSON. Do not add or change task metadata such as priority, deadline, due date, or status. Do not invent current facts, links, or citations.`, undefined, undefined, undefined, signal);
   }
   async breakDownTask(input: BreakdownRequest, signal?: AbortSignal): Promise<Subtask[]> {
     return this.structured(`Task: ${text(input.taskTitle, "taskTitle")}\nSubtask: ${text(input.subtaskTitle, "subtaskTitle")}\nReturn 2-4 smaller concrete steps.`, subtaskSchema, validateSubtasks, undefined, undefined, signal);
