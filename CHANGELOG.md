@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to Tempo are documented here. Tempo follows semantic versioning from the portfolio MVP onward.
+
+## 0.1.0 — 2026-07-28
+
+### Added
+
+- Local Ollama provider with structured outputs, bounded tool proposals, correction retries, serialized inference, cancellation, and privacy-safe diagnostics.
+- Deterministic relative-date reconciliation and feasible daily scheduling through an authenticated loopback Python service.
+- Capability status UI that distinguishes available, degraded, and unavailable behavior.
+- Optional local vision workflow with input limits, resizing, dynamic detection, and model unloading.
+- Browser-local tasks, drafts, schedules, habits, focus history, escalation, notifications, and daily-brief cache.
+- GitHub Actions checks for TypeScript, application tests, production builds, Python tests, and downloadable local-runtime artifacts.
+- Architecture, manual testing, roadmap, and deferred-integration documentation.
+
+### Changed
+
+- Daily briefs are explicit, cancellable user actions and cache successful same-day results.
+- Scheduling calculations are deterministic; the model may explain but cannot modify feasible blocks.
+- Tempo is presented as a standalone local-first MVP with no active Snapback runtime surface.
+
+### Fixed
+
+- Invalid model dates can no longer bypass deterministic reconciliation by converting relative source wording to ISO values.
+- Empty optional date fields from small local models are normalized safely.
+- Unsupported relative dates lose unverified due dates and produce visible warnings.
+- Work that does not fit the configured day is reported rather than silently omitted.
+- JSON-shaped daily briefs render as readable Markdown.
+- Current npm dependency advisories were resolved in the locked dependency graph.

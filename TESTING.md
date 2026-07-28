@@ -168,7 +168,7 @@ curl -s http://127.0.0.1:3000/api/ai/schedule \
 
 To test overflow, create two tasks with 480-minute estimates. Only feasible work should be scheduled, and the response/UI should warn that work did not fit instead of silently dropping it.
 
-Open the daily brief with several at-risk tasks. It should render headings and readable lists. If the small model returns a JSON-shaped brief, Tempo must normalize it rather than displaying braces, property names, or raw JSON.
+Select **Generate daily brief** with several at-risk tasks. No brief request should run automatically at startup. The result should render headings and readable lists; JSON-shaped model output must be normalized rather than displayed as braces or property names. Select **Cancel** during generation to abort the request, then verify that a completed brief opens from its same-day cache without another model call.
 
 ## 7. Structured-output correction
 

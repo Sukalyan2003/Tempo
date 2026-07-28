@@ -4,6 +4,15 @@ This file is the living source of progress for Tempo's offline core, capability 
 
 Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 
+## Portfolio MVP 0.1.0
+
+- [x] Standalone local-first workflow from brain dump through confirmed task, schedule, draft, and focus session.
+- [x] Deterministic validation at model and tool trust boundaries.
+- [x] Explicit capability degradation and no active partial integrations.
+- [x] Automated TypeScript, UI, Python, build, audit, and diff verification.
+- [x] GitHub Actions CI with verified local-runtime artifact delivery.
+- [x] Portfolio README, architecture diagrams, test guide, changelog, and honest scope statement.
+
 ## 1. Deterministic offline core
 
 - [x] Provider-neutral AI interface and local Ollama provider.

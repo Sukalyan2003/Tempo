@@ -9,7 +9,7 @@ it('shows the complete feature-loss register and local diagnostics', () => {
   }} />);
   expect(screen.getByText('Deadline extraction')).toBeInTheDocument();
   expect(screen.getByText('Cloud deployment')).toBeInTheDocument();
-  expect(screen.getByText('Gemini-level output quality')).toBeInTheDocument();
+  expect(screen.getByText('Local-model output quality')).toBeInTheDocument();
   expect(screen.getByText(/ok, 42 ms/)).toBeInTheDocument();
   expect(screen.getByText('tempo-core-v1')).toBeInTheDocument();
 });

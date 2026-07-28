@@ -32,7 +32,7 @@ export function CapabilityPanel({ status, onClose }: CapabilityPanelProps) {
     ['Multi-device access', 'unavailable', 'Strict offline Tempo binds to loopback.'],
     ['Cloud deployment', 'unavailable', 'Intentionally excluded from the local Ollama deployment profile.'],
     ['Parallel AI requests', 'degraded', `Inference is serialized for limited VRAM. ${status?.queue.running ? 'One request is running' : 'No request is running'}; ${status?.queue.pending ?? 0} queued.`],
-    ['Gemini-level output quality', 'degraded', 'Not guaranteed with a smaller quantized model; validation and deterministic helpers reduce failure modes.'],
+    ['Local-model output quality', 'degraded', 'Smaller quantized models can be inconsistent; validation and deterministic helpers reduce failure modes.'],
   ];
   return (
     <div className="fixed inset-0 z-50 bg-gray-950/40 backdrop-blur-sm p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="capabilities-title">

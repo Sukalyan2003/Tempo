@@ -1,6 +1,6 @@
 {
   "name": "Tempo - Priority Assistant",
-  "description": "An AI-powered productivity companion that proactively assists users in planning, prioritizing, and completing tasks before deadlines are missed.",
+  "description": "A local-first priority assistant with structured Ollama workflows and deterministic planning.",
   "requestFramePermissions": [],
   "majorCapabilities": ["LOCAL_OLLAMA_STRUCTURED_OUTPUT", "DETERMINISTIC_LOCAL_TOOLS"]
 }
