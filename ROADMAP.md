@@ -63,7 +63,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 ## 7. Weak-model orchestration
 
 - [~] Schema-constrained agent proposals, local validation, and three-call limit.
-- [ ] Prioritize user-initiated inference over background daily briefs and add visible cancellation controls.
+- [x] Prevent background daily-brief inference, cache explicit results, and provide visible cancellation controls.
 - [ ] Present only request-relevant tools.
 - [ ] Separate tool proposal from execution and return source-labelled results.
 - [ ] Retry invalid calls at most twice and require approval after target changes.
