@@ -40,3 +40,4 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Daily planning hours are environment-configurable and default to 09:00–23:00 so useful remaining-day plans are not capped at 17:00.
 - Current npm dependency advisories were resolved in the locked dependency graph.
 - Daily schedules no longer place work inside manually reserved commitments, and available-capacity reporting excludes reserved minutes.
+- Stale saved plans and outdated development servers can no longer silently display work that ignores current commitments.

@@ -164,6 +164,7 @@ Expand **Fixed commitments**, add an **Evening class** for today from `20:30` to
 - Refreshing the page preserves the commitment in browser storage.
 - Adding an overlapping commitment or an end time before its start is rejected.
 - Removing a commitment clears the stale plan and requires regeneration.
+- A stale server response that does not acknowledge every submitted commitment is rejected instead of being displayed.
 
 Manual commitments are intentionally separate from future ICS/CalDAV calendar connectors: Tempo does not inspect or synchronize a calendar in this MVP.
 The automated scheduler test also fixes the planning cursor at `20:10` and proves that a 30-minute task moves to `21:30`.
