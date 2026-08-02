@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { AiProviderError, OllamaAiProvider } from "./server/aiProvider.js";
-import { buildDeterministicSchedule, reconcileAgentActionDates, reconcileTaskDeadlines } from "./server/deterministic.js";
+import { buildDeterministicSchedule, currentMinuteInTimezone, reconcileAgentActionDates, reconcileTaskDeadlines } from "./server/deterministic.js";
 import { executeLocalTool, localToolStatus } from "./server/toolService.js";
 
 const envPath = path.join(process.cwd(), ".env");
@@ -58,14 +58,12 @@ async function startServer() {
   app.post("/api/ai/schedule", async (req, res, next) => {
     try {
       const body = requireObject(req);
-      const schedule = await buildDeterministicSchedule(body as any, { startHour: body.startHour, endHour: body.endHour, breakMinutes: body.breakMinutes });
-      try {
-        const result = await provider.createSchedule({ ...(body as any), feasibleBlocks: schedule.blocks }, requestSignal(req));
-        res.json({ result, warnings: schedule.warnings });
-      } catch (error) {
-        if (!(error instanceof AiProviderError) || !["OLLAMA_UNAVAILABLE", "MODEL_MISSING", "TIMEOUT", "INVALID_OUTPUT"].includes(error.code)) throw error;
-        res.json({ result: schedule.blocks, warnings: [...schedule.warnings, "The deterministic schedule is ready, but the local model could not add explanations."] });
-      }
+      const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
+      const startHour = body.startHour ?? 9;
+      const endHour = body.endHour ?? 17;
+      const startMinute = Math.min(endHour * 60, Math.max(startHour * 60, currentMinuteInTimezone(new Date(), timezone)));
+      const schedule = await buildDeterministicSchedule(body as any, { startHour, startMinute, endHour, breakMinutes: body.breakMinutes });
+      res.json({ result: schedule.blocks, warnings: schedule.warnings });
     } catch (error) { next(error); }
   });
   app.post("/api/ai/agent", async (req, res, next) => {

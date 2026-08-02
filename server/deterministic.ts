@@ -10,6 +10,7 @@ interface DeadlineReconciliation {
 
 interface ScheduleOptions {
   startHour?: number;
+  startMinute?: number;
   endHour?: number;
   breakMinutes?: number;
 }
@@ -108,11 +109,19 @@ export async function buildDeterministicSchedule(
       ? task.subtasks.map((subtask: any) => typeof subtask?.estimatedMinutes === "number" ? subtask.estimatedMinutes : 0)
       : [];
     const estimatedMinutes = Math.max(5, Math.min(480, estimates.reduce((total, value) => total + value, 0) || 30));
-    return { id: task.id, title: task.title.trim(), urgency: task.urgency ?? 5, dueDate: task.dueDate, estimatedMinutes };
+    const nextSubtask = Array.isArray(task.subtasks)
+      ? task.subtasks.find((subtask: any) => typeof subtask === "string" || (subtask && typeof subtask === "object" && subtask.completed !== true && typeof subtask.title === "string"))
+      : undefined;
+    const nextStep = typeof nextSubtask === "string"
+      ? nextSubtask.trim()
+      : nextSubtask && typeof nextSubtask === "object" && "title" in nextSubtask && typeof nextSubtask.title === "string"
+        ? nextSubtask.title.trim()
+        : undefined;
+    return { id: task.id, title: task.title.trim(), urgency: task.urgency ?? 5, dueDate: task.dueDate, estimatedMinutes, nextStep };
   });
   const result = await execute({
     name: "schedule.build.v1",
-    arguments: { tasks, startHour: options.startHour, endHour: options.endHour, breakMinutes: options.breakMinutes },
+    arguments: { tasks, startHour: options.startHour, startMinute: options.startMinute, endHour: options.endHour, breakMinutes: options.breakMinutes },
   }) as any;
   if (!result?.ok || !Array.isArray(result.data?.blocks) || !Array.isArray(result.data?.unscheduledTaskIds)) throw new AiProviderError("INVALID_OUTPUT", "The schedule builder returned malformed output.", 502);
   const inputById = new Map(tasks.map((task) => [task.id, task]));
@@ -123,9 +132,22 @@ export async function buildDeterministicSchedule(
       throw new AiProviderError("INVALID_OUTPUT", "The schedule builder returned an invalid block.", 502);
     }
     seen.add(task.id);
-    return { timeFrame: `${block.start}–${block.end}`, taskId: task.id, taskTitle: task.title, advice: "Scheduled deterministically by urgency, deadline, and available time." };
+    const advice = task.nextStep ? `Start with: ${task.nextStep.replace(/[.!?]+$/, "")}.` : "Choose the next concrete step and work on it for this block.";
+    return { timeFrame: `${block.start}–${block.end}`, taskId: task.id, taskTitle: task.title, advice };
   });
   const unscheduled = result.data.unscheduledTaskIds;
   if (!unscheduled.every((id: unknown) => typeof id === "string" && inputById.has(id) && !seen.has(id))) throw new AiProviderError("INVALID_OUTPUT", "The schedule builder returned invalid unscheduled task IDs.", 502);
   return { blocks, warnings: unscheduled.length > 0 ? [`${unscheduled.length} task${unscheduled.length === 1 ? "" : "s"} did not fit within the configured workday.`] : [] };
+}
+
+export function currentMinuteInTimezone(now: Date, timezone: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+    const hour = Number(parts.find((part) => part.type === "hour")?.value);
+    const minute = Number(parts.find((part) => part.type === "minute")?.value);
+    if (!Number.isInteger(hour) || !Number.isInteger(minute)) throw new Error("invalid time parts");
+    return Math.ceil((hour * 60 + minute) / 10) * 10;
+  } catch {
+    throw new AiProviderError("INVALID_INPUT", "The planner timezone is invalid.", 400);
+  }
 }

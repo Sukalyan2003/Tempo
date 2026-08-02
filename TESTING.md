@@ -152,8 +152,9 @@ Verify:
 - Blocks do not overlap.
 - A ten-minute break separates scheduled tasks.
 - Higher urgency and earlier deadlines are considered first.
-- Ollama may improve the advice text but cannot change task IDs, titles, times, or ordering.
-- If Ollama is stopped, the feasible schedule still appears with deterministic advice and a warning.
+- Regenerated plans begin at the next ten-minute slot after the current time in the browser's timezone, never in the past.
+- Advice uses the next incomplete supplied subtask when available and never invents project details.
+- Scheduling does not call Ollama; stopping Ollama does not affect deterministic plan generation.
 
 Raw schedule request:
 

@@ -35,4 +35,5 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Ask Tempo can propose one approval-gated bulk reschedule for multiple referenced tasks instead of inventing a summary task.
 - Agent deadline phrases are resolved deterministically in the browser's timezone before reschedule proposals are displayed.
 - Rescheduled task cards discard stale deadline wording and display the authoritative localized due time used by escalation.
+- Daily plans begin at the next ten-minute slot after the current local time and use only task/subtask facts for guidance.
 - Current npm dependency advisories were resolved in the locked dependency graph.

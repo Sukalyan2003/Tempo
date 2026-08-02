@@ -34,6 +34,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Support validated bulk deadline proposals for requests that refer to multiple existing tasks.
 - [x] Resolve agent-proposed deadline phrases deterministically instead of trusting model date arithmetic.
 - [x] Keep task-card and attention-section deadline displays synchronized after rescheduling.
+- [x] Anchor regenerated daily plans to the current local time and remove invented model-written schedule advice.
 
 ## 2. Capability tool contract and consent
 
