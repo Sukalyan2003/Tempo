@@ -23,6 +23,12 @@ interface FixedCommitment {
   end: string;
 }
 
+interface SavedSchedule {
+  date: string;
+  commitmentKey: string;
+  blocks: ScheduledBlock[];
+}
+
 function localDateValue(date = new Date()): string {
   const offset = date.getTimezoneOffset() * 60_000;
   return new Date(date.getTime() - offset).toISOString().slice(0, 10);
@@ -30,7 +36,7 @@ function localDateValue(date = new Date()): string {
 
 export function DailyPlanner({ tasks }: DailyPlannerProps) {
   const { addToast } = useToast();
-  const [schedule, setSchedule] = useLocalStorage<ScheduledBlock[]>('tempo_schedule', []);
+  const [savedSchedule, setSavedSchedule] = useLocalStorage<SavedSchedule | null>('tempo_schedule_v2', null);
   const [commitments, setCommitments] = useLocalStorage<FixedCommitment[]>('tempo_fixed_commitments', []);
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [commitmentTitle, setCommitmentTitle] = React.useState('');
@@ -39,6 +45,11 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
   const [commitmentEnd, setCommitmentEnd] = React.useState('21:30');
   const today = localDateValue();
   const todayCommitments = commitments.filter(commitment => commitment.date === today);
+  const commitmentKey = todayCommitments
+    .map(({ id, title, start, end }) => `${id}:${title}:${start}:${end}`)
+    .sort()
+    .join('|');
+  const schedule = savedSchedule?.date === today && savedSchedule.commitmentKey === commitmentKey ? savedSchedule.blocks : [];
 
   const addCommitment = (event: React.FormEvent) => {
     event.preventDefault();
@@ -54,14 +65,14 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
       return;
     }
     setCommitments(previous => [...previous, { id: crypto.randomUUID(), title, date: commitmentDate, start: commitmentStart, end: commitmentEnd }]);
-    setSchedule([]);
+    setSavedSchedule(null);
     setCommitmentTitle('');
     addToast('Fixed commitment added. Regenerate the plan to schedule around it.', 'success');
   };
 
   const removeCommitment = (id: string) => {
     setCommitments(previous => previous.filter(commitment => commitment.id !== id));
-    setSchedule([]);
+    setSavedSchedule(null);
   };
 
   const generateSchedule = async () => {
@@ -79,7 +90,12 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
       });
       const data = await response.json();
       if (response.ok && data.result) {
-        setSchedule(data.result);
+        const expectedIds = todayCommitments.map(commitment => commitment.id).sort();
+        const appliedIds = Array.isArray(data.appliedFixedCommitmentIds) ? [...data.appliedFixedCommitmentIds].sort() : [];
+        if (expectedIds.length > 0 && JSON.stringify(appliedIds) !== JSON.stringify(expectedIds)) {
+          throw new Error("The running Tempo server did not apply today's fixed commitments. Restart both Tempo services and regenerate.");
+        }
+        setSavedSchedule({ date: today, commitmentKey, blocks: data.result });
         if (Array.isArray(data.warnings) && data.warnings.length > 0) addToast(data.warnings[0], 'info');
       } else {
         throw new Error(data.error || 'Failed to generate schedule');
@@ -121,7 +137,7 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
       <details className="mb-6 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
         <summary className="cursor-pointer list-none font-semibold text-gray-900 flex items-center justify-between gap-3">
           <span>Fixed commitments</span>
-          <span className="text-xs font-medium text-gray-500">{commitments.length} reserved</span>
+          <span className="text-xs font-medium text-gray-500">{todayCommitments.length} today · {commitments.length} total</span>
         </summary>
         <p className="text-sm text-gray-500 mt-2">Reserve classes, appointments, and other times that generated work must not overlap.</p>
         <form onSubmit={addCommitment} className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">

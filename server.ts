@@ -70,7 +70,7 @@ async function startServer() {
       if (startHour >= endHour) throw new AiProviderError("INVALID_INPUT", "The workday start must be earlier than its end.", 400);
       const startMinute = Math.min(endHour * 60, Math.max(startHour * 60, currentMinuteInTimezone(new Date(), timezone)));
       const schedule = await buildDeterministicSchedule(body as any, { startHour, startMinute, endHour, breakMinutes: body.breakMinutes });
-      res.json({ result: schedule.blocks, warnings: schedule.warnings });
+      res.json({ result: schedule.blocks, warnings: schedule.warnings, appliedFixedCommitmentIds: schedule.appliedFixedCommitmentIds });
     } catch (error) { next(error); }
   });
   app.post("/api/ai/agent", async (req, res, next) => {

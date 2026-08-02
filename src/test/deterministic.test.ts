@@ -67,6 +67,7 @@ describe('deterministic AI reconciliation', () => {
     }, { startHour: 9, startMinute: 20 * 60 + 10, endHour: 23 }, execute);
 
     expect(result.blocks[0].timeFrame).toBe('21:30–22:00');
+    expect(result.appliedFixedCommitmentIds).toEqual(['class']);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ arguments: expect.objectContaining({ fixedCommitments: [{ id: 'class', title: 'Evening class', start: '20:30', end: '21:30' }] }) }));
   });
 

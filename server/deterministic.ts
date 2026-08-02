@@ -18,6 +18,7 @@ interface ScheduleOptions {
 interface DeterministicSchedule {
   blocks: ScheduledBlock[];
   warnings: string[];
+  appliedFixedCommitmentIds: string[];
 }
 
 export async function reconcileAgentActionDates(
@@ -159,7 +160,11 @@ export async function buildDeterministicSchedule(
   });
   const unscheduled = result.data.unscheduledTaskIds;
   if (!unscheduled.every((id: unknown) => typeof id === "string" && inputById.has(id) && !seen.has(id))) throw new AiProviderError("INVALID_OUTPUT", "The schedule builder returned invalid unscheduled task IDs.", 502);
-  return { blocks, warnings: unscheduled.length > 0 ? [`${unscheduled.length} task${unscheduled.length === 1 ? "" : "s"} did not fit within the configured workday.`] : [] };
+  return {
+    blocks,
+    warnings: unscheduled.length > 0 ? [`${unscheduled.length} task${unscheduled.length === 1 ? "" : "s"} did not fit within the configured workday.`] : [],
+    appliedFixedCommitmentIds: fixedCommitments.map((commitment) => commitment.id),
+  };
 }
 
 export function currentMinuteInTimezone(now: Date, timezone: string): number {
