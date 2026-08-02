@@ -133,6 +133,8 @@ All URLs are loopback-only in offline mode. Defaults live in [.env.example](.env
 | `OLLAMA_CONTEXT_LENGTH` | `8192` | Local context window. |
 | `OLLAMA_TIMEOUT_MS` | `120000` | Per-request timeout. |
 | `TEMPO_TIMEZONE` | `UTC` | Deterministic date interpretation timezone. |
+| `TEMPO_WORKDAY_START_HOUR` | `9` | Earliest hour a daily plan may begin; current local time still takes precedence. |
+| `TEMPO_WORKDAY_END_HOUR` | `23` | Latest hour a daily plan may use. |
 | `TEMPO_TOOLS_TOKEN` | unset | Shared secret for the optional loopback tool service. |
 | `TEMPO_TOOLS_PORT` | `8765` | Tool-service loopback port. |
 | `TEMPO_FILE_ROOTS` | unset | Explicit roots for future approved file workflows. |

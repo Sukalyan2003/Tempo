@@ -36,4 +36,5 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Agent deadline phrases are resolved deterministically in the browser's timezone before reschedule proposals are displayed.
 - Rescheduled task cards discard stale deadline wording and display the authoritative localized due time used by escalation.
 - Daily plans begin at the next ten-minute slot after the current local time and use only task/subtask facts for guidance.
+- Daily planning hours are environment-configurable and default to 09:00–23:00 so useful remaining-day plans are not capped at 17:00.
 - Current npm dependency advisories were resolved in the locked dependency graph.

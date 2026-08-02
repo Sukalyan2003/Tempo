@@ -148,7 +148,7 @@ Create several tasks with different urgency, deadlines, and estimated subtask mi
 Verify:
 
 - The Python scheduler—not Ollama—chooses times.
-- Blocks remain within 09:00–17:00 by default.
+- Blocks remain within the configured workday (`09:00–23:00` by default).
 - Blocks do not overlap.
 - A ten-minute break separates scheduled tasks.
 - Higher urgency and earlier deadlines are considered first.

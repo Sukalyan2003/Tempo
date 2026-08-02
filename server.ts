@@ -22,6 +22,12 @@ function requestSignal(req: Request): AbortSignal {
   return controller.signal;
 }
 
+function workdayHour(value: unknown, environmentValue: string | undefined, fallback: number, name: string, maximum: number): number {
+  const hour = Number(value ?? environmentValue ?? fallback);
+  if (!Number.isInteger(hour) || hour < 0 || hour > maximum) throw new AiProviderError("INVALID_INPUT", `${name} must be a whole hour between 0 and ${maximum}.`, 400);
+  return hour;
+}
+
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT || 3000);
@@ -59,8 +65,9 @@ async function startServer() {
     try {
       const body = requireObject(req);
       const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
-      const startHour = body.startHour ?? 9;
-      const endHour = body.endHour ?? 17;
+      const startHour = workdayHour(body.startHour, process.env.TEMPO_WORKDAY_START_HOUR, 9, "startHour", 23);
+      const endHour = workdayHour(body.endHour, process.env.TEMPO_WORKDAY_END_HOUR, 23, "endHour", 24);
+      if (startHour >= endHour) throw new AiProviderError("INVALID_INPUT", "The workday start must be earlier than its end.", 400);
       const startMinute = Math.min(endHour * 60, Math.max(startHour * 60, currentMinuteInTimezone(new Date(), timezone)));
       const schedule = await buildDeterministicSchedule(body as any, { startHour, startMinute, endHour, breakMinutes: body.breakMinutes });
       res.json({ result: schedule.blocks, warnings: schedule.warnings });
