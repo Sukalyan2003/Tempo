@@ -106,7 +106,7 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
         </button>
       </form>
 
-      {agentResponse && !pendingActions.length && (
+      {agentResponse && (
         <div className="mt-4 p-4 bg-indigo-50/50 rounded-2xl text-sm text-indigo-900 border border-indigo-100 prose prose-sm prose-indigo max-w-none">
           <Markdown>{agentResponse}</Markdown>
         </div>

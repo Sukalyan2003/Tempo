@@ -30,4 +30,5 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - JSON-shaped daily briefs render as readable Markdown.
 - JSON-shaped task enrichments, saved drafts, and conversational answers render as readable Markdown instead of raw model output.
 - Draft generation explicitly excludes task metadata, preventing enrichment output from presenting invented priorities or dates.
+- Ask Tempo keeps explanatory answers visible when the same response includes mutations awaiting approval.
 - Current npm dependency advisories were resolved in the locked dependency graph.

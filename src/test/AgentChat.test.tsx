@@ -4,6 +4,36 @@ import { AgentChat } from '../components/AgentChat';
 import { ToastProvider } from '../components/ToastContext';
 
 describe('AgentChat', () => {
+  it('shows an explanatory answer while holding accompanying mutations for approval', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        calls: [
+          { name: 'rescheduleTask', args: { taskId: 'task-1', newDueDate: '2026-08-07T17:00:00Z' } },
+          { name: 'answer', args: { message: 'I propose moving the report to Friday.' } },
+        ],
+      }),
+    });
+    const execute = vi.fn();
+
+    render(
+      <ToastProvider>
+        <AgentChat
+          tasks={[{ id: 'task-1', title: 'Report', priority: 'High', urgency: 9, subtasks: [], createdAt: '2026-08-01T00:00:00Z' }]}
+          onExecuteAgentActions={execute}
+          onPlanDay={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\./i), { target: { value: 'Move the report and explain' } });
+    fireEvent.click(screen.getByRole('button', { name: /send command/i }));
+
+    expect(await screen.findByText('I propose moving the report to Friday.')).toBeInTheDocument();
+    expect(screen.getByText(/Tempo proposes the following actions/i)).toBeInTheDocument();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('formats a structured answer instead of displaying raw JSON', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,

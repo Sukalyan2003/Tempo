@@ -29,6 +29,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Preserve relative wording from the original brain dump so model-converted dates cannot bypass deterministic validation.
 - [x] Normalize JSON-shaped small-model daily briefs into readable Markdown.
 - [x] Normalize JSON-shaped task enrichments, saved drafts, and conversational answers into readable Markdown.
+- [x] Keep agent explanations visible alongside mutation proposals without bypassing confirmation.
 
 ## 2. Capability tool contract and consent
 

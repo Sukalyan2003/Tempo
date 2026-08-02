@@ -54,6 +54,21 @@ describe('OllamaAiProvider validation', () => {
     await expect(provider.resolveAgentActions({ message: 'Complete it', tasks: [{ id: 'known', title: 'Known' }] })).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
   });
 
+  it('tells the model not to claim proposed mutations already happened', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    let chatBody: any;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
+      chatBody = JSON.parse(String(init?.body));
+      return jsonResponse({ message: { content: 'No mutation needed.' } });
+    });
+
+    const provider = new OllamaAiProvider();
+    await provider.resolveAgentActions({ message: 'What should I change?', tasks: [] });
+
+    expect(chatBody.messages[0].content).toContain('the change is proposed and has not happened yet');
+  });
+
   it('reports model identity and privacy-safe inference diagnostics', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
