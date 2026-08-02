@@ -14,6 +14,7 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - GitHub Actions checks for TypeScript, application tests, production builds, Python tests, and downloadable local-runtime artifacts.
 - Architecture, manual testing, roadmap, and deferred-integration documentation.
 - Local setup commands that generate an ignored random-token `.env` shared by Tempo and the Python service.
+- Browser-local fixed commitments for classes and appointments, displayed in the daily timeline and enforced by deterministic scheduling.
 
 ### Changed
 
@@ -38,3 +39,4 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Daily plans begin at the next ten-minute slot after the current local time and use only task/subtask facts for guidance.
 - Daily planning hours are environment-configurable and default to 09:00–23:00 so useful remaining-day plans are not capped at 17:00.
 - Current npm dependency advisories were resolved in the locked dependency graph.
+- Daily schedules no longer place work inside manually reserved commitments, and available-capacity reporting excludes reserved minutes.

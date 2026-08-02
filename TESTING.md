@@ -156,12 +156,24 @@ Verify:
 - Advice uses the next incomplete supplied subtask when available and never invents project details.
 - Scheduling does not call Ollama; stopping Ollama does not affect deterministic plan generation.
 
+Expand **Fixed commitments**, add an **Evening class** for today from `20:30` to `21:30`, and regenerate the plan. Verify:
+
+- The class appears as a reserved block in chronological order on the timeline.
+- No generated task overlaps `20:30–21:30`; work that would cross the reservation moves to `21:30` or later.
+- Reserved time is included in capacity calculations, so work that no longer fits produces the existing visible warning.
+- Refreshing the page preserves the commitment in browser storage.
+- Adding an overlapping commitment or an end time before its start is rejected.
+- Removing a commitment clears the stale plan and requires regeneration.
+
+Manual commitments are intentionally separate from future ICS/CalDAV calendar connectors: Tempo does not inspect or synchronize a calendar in this MVP.
+The automated scheduler test also fixes the planning cursor at `20:10` and proves that a 30-minute task moves to `21:30`.
+
 Raw schedule request:
 
 ```bash
 curl -s http://127.0.0.1:3000/api/ai/schedule \
   -H 'Content-Type: application/json' \
-  -d '{"tasks":[{"id":"one","title":"Urgent report","urgency":9,"dueDate":"2026-07-19T17:00:00Z","subtasks":[{"title":"Draft","estimatedMinutes":60}]},{"id":"two","title":"Routine cleanup","urgency":3,"subtasks":[{"title":"Clean","estimatedMinutes":30}]}]}' \
+  -d '{"tasks":[{"id":"one","title":"Urgent report","urgency":9,"dueDate":"2026-07-19T17:00:00Z","subtasks":[{"title":"Draft","estimatedMinutes":60}]},{"id":"two","title":"Routine cleanup","urgency":3,"subtasks":[{"title":"Clean","estimatedMinutes":30}]}],"fixedCommitments":[{"id":"class","title":"Evening class","start":"20:30","end":"21:30"}]}' \
   | python3 -m json.tool
 ```
 

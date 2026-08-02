@@ -36,6 +36,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Keep task-card and attention-section deadline displays synchronized after rescheduling.
 - [x] Anchor regenerated daily plans to the current local time and remove invented model-written schedule advice.
 - [x] Make the deterministic workday window configurable instead of hard-coding its end time.
+- [x] Persist manual fixed commitments and prevent generated work from overlapping reserved times.
 
 ## 2. Capability tool contract and consent
 
@@ -71,6 +72,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 
 ## 6. Calendar, files, and external actions
 
+- [x] Add browser-local manual commitments to deterministic daily planning.
 - [ ] Add configured-root file selection and draft-write previews.
 - [ ] Add local ICS read/create and optional CalDAV synchronization.
 - [ ] Add separate email draft and always-confirmed send tools.

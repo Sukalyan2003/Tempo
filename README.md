@@ -28,7 +28,7 @@ flowchart LR
 - Local validation of priorities, urgency, dates, subtasks, task IDs, and agent proposals.
 - At most two structured-output correction retries.
 - Deterministic relative-date reconciliation through a narrow Python tool.
-- Deterministic capacity scheduling with estimates, working hours, and breaks.
+- Deterministic capacity scheduling with estimates, working hours, breaks, and browser-local fixed commitments.
 - Human confirmation before task mutations.
 - On-demand, cached, cancellable daily briefs.
 - Draft generation and recursive subtask breakdown.
@@ -173,11 +173,11 @@ The delivered artifact contains the compiled frontend/server bundle, locked Node
 | Area | MVP status |
 |---|---|
 | Local text workflows | Available |
-| Deterministic dates and schedules | Available with the Python service |
+| Deterministic dates and schedules | Available with the Python service; manual commitments are stored in the browser |
 | Vision | Optional local model |
 | Current web facts and citations | Not implemented |
 | PDF, OCR, and local Whisper | Not implemented |
-| Semantic memory and calendar connectors | Not implemented |
+| Semantic memory and calendar connectors | Not implemented; manual availability does not sync with a calendar |
 | External writes | Not exposed without a complete preview/consent workflow |
 | Multi-device synchronization | Not implemented; strict loopback remains the default |
 | Snapback interoperability | Design-only future work; no active runtime surface |
