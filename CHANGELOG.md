@@ -41,3 +41,4 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Current npm dependency advisories were resolved in the locked dependency graph.
 - Daily schedules no longer place work inside manually reserved commitments, and available-capacity reporting excludes reserved minutes.
 - Stale saved plans and outdated development servers can no longer silently display work that ignores current commitments.
+- Fixed-commitment date and time controls remain readable in the narrow planner sidebar instead of collapsing into clipped columns.

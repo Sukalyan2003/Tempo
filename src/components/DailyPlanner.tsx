@@ -134,32 +134,30 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
         </button>
       </div>
 
-      <details className="mb-6 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
-        <summary className="cursor-pointer list-none font-semibold text-gray-900 flex items-center justify-between gap-3">
+      <details className="mb-6 min-w-0 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
+        <summary className="cursor-pointer list-none font-semibold text-gray-900 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <span>Fixed commitments</span>
-          <span className="text-xs font-medium text-gray-500">{todayCommitments.length} today · {commitments.length} total</span>
+          <span className="shrink-0 text-xs font-medium text-gray-500">Today: {todayCommitments.length}</span>
         </summary>
         <p className="text-sm text-gray-500 mt-2">Reserve classes, appointments, and other times that generated work must not overlap.</p>
-        <form onSubmit={addCommitment} className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-          <label className="sm:col-span-2 text-xs font-medium text-gray-700">
+        <form onSubmit={addCommitment} className="mt-5 space-y-4">
+          <label className="block min-w-0 text-xs font-medium text-gray-700">
             Commitment
-            <input aria-label="Commitment title" value={commitmentTitle} onChange={event => setCommitmentTitle(event.target.value)} placeholder="e.g. Evening class" className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm" required />
+            <input aria-label="Commitment title" value={commitmentTitle} onChange={event => setCommitmentTitle(event.target.value)} placeholder="e.g. Evening class" className="mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-sm" required />
           </label>
-          <label className="text-xs font-medium text-gray-700">
+          <label className="block min-w-0 text-xs font-medium text-gray-700">
             Date
-            <input aria-label="Commitment date" type="date" value={commitmentDate} onChange={event => setCommitmentDate(event.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm" required />
+            <input aria-label="Commitment date" type="date" value={commitmentDate} onChange={event => setCommitmentDate(event.target.value)} className="mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-sm" required />
           </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs font-medium text-gray-700">
-              Start
-              <input aria-label="Commitment start" type="time" value={commitmentStart} onChange={event => setCommitmentStart(event.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm" required />
-            </label>
-            <label className="text-xs font-medium text-gray-700">
-              End
-              <input aria-label="Commitment end" type="time" value={commitmentEnd} onChange={event => setCommitmentEnd(event.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm" required />
-            </label>
-          </div>
-          <button type="submit" className="sm:col-span-2 inline-flex items-center justify-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800"><Plus className="w-4 h-4" />Add fixed commitment</button>
+          <label className="block min-w-0 text-xs font-medium text-gray-700">
+            Start time
+            <input aria-label="Commitment start" type="time" value={commitmentStart} onChange={event => setCommitmentStart(event.target.value)} className="mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-sm" required />
+          </label>
+          <label className="block min-w-0 text-xs font-medium text-gray-700">
+            End time
+            <input aria-label="Commitment end" type="time" value={commitmentEnd} onChange={event => setCommitmentEnd(event.target.value)} className="mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-sm" required />
+          </label>
+          <button type="submit" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800"><Plus className="w-4 h-4 shrink-0" />Add fixed commitment</button>
         </form>
         {commitments.length > 0 && (
           <ul className="mt-4 space-y-2">
