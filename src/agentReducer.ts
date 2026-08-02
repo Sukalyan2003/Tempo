@@ -25,6 +25,13 @@ export function applyAgentActions(tasks: any[], actions: any[]) {
           lastTouched: new Date().toISOString() 
         };
       }
+    } else if (action.name === 'rescheduleTasks') {
+      const { taskIds, newDueDate } = action.args;
+      const selectedIds = new Set(taskIds);
+      const touchedAt = new Date().toISOString();
+      newTasks.forEach((task, idx) => {
+        if (selectedIds.has(task.id)) newTasks[idx] = { ...task, dueDate: newDueDate, lastTouched: touchedAt };
+      });
     } else if (action.name === 'setPriority') {
       const { taskId, priority } = action.args;
       const idx = newTasks.findIndex(t => t.id === taskId);

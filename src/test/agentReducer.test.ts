@@ -27,6 +27,22 @@ describe('agentReducer', () => {
     expect(newTasks.length).toBe(1);
   });
 
+  it('handles rescheduleTasks by updating every selected existing task', () => {
+    const initialTasks = [
+      { id: '1', title: 'Task 1', dueDate: null },
+      { id: '2', title: 'Task 2', dueDate: null },
+      { id: '3', title: 'Task 3', dueDate: null },
+      { id: '4', title: 'Unselected', dueDate: null },
+    ];
+
+    const { newTasks } = applyAgentActions(initialTasks, [
+      { name: 'rescheduleTasks', args: { taskIds: ['1', '2', '3'], newDueDate: '2026-08-02T18:30:00Z' } },
+    ]);
+
+    expect(newTasks.slice(0, 3).every(task => task.dueDate === '2026-08-02T18:30:00Z')).toBe(true);
+    expect(newTasks[3].dueDate).toBeNull();
+  });
+
   it('handles completeTask by adding it to completedTaskIds and not deleting it immediately', () => {
     const initialTasks = [
       { id: '1', title: 'Task 1' }

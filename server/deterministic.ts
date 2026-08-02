@@ -1,4 +1,4 @@
-import { AiProviderError, ParsedTask, ScheduleRequest, ScheduledBlock } from "./aiProvider.js";
+import { AgentCall, AiProviderError, ParsedTask, ScheduleRequest, ScheduledBlock } from "./aiProvider.js";
 import { executeLocalTool } from "./toolService.js";
 
 type ToolExecutor = typeof executeLocalTool;
@@ -17,6 +17,26 @@ interface ScheduleOptions {
 interface DeterministicSchedule {
   blocks: ScheduledBlock[];
   warnings: string[];
+}
+
+export async function reconcileAgentActionDates(
+  calls: AgentCall[],
+  now: string,
+  timezone: string,
+  execute: ToolExecutor = executeLocalTool,
+): Promise<AgentCall[]> {
+  return Promise.all(calls.map(async (call) => {
+    if (!["rescheduleTask", "rescheduleTasks"].includes(call.name)) return call;
+    const phrase = call.args.deadline;
+    if (typeof phrase !== "string" || !phrase.trim()) throw new AiProviderError("INVALID_OUTPUT", "The model omitted the requested deadline wording.", 502);
+    const result = await execute({ name: "datetime.resolve.v1", arguments: { phrase: phrase.trim(), now, timezone } }) as any;
+    const resolved = result?.data;
+    if (!result?.ok || typeof resolved?.iso !== "string" || !Number.isFinite(Date.parse(resolved.iso)) || typeof resolved?.interpretation !== "string" || typeof resolved?.confidence !== "number") {
+      throw new AiProviderError("INVALID_OUTPUT", "The date resolver returned malformed output.", 502);
+    }
+    const { deadline: _phrase, ...args } = call.args;
+    return { ...call, args: { ...args, newDueDate: resolved.iso } };
+  }));
 }
 
 function isAbsoluteDate(value: string): boolean {

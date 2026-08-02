@@ -4,6 +4,33 @@ import { AgentChat } from '../components/AgentChat';
 import { ToastProvider } from '../components/ToastContext';
 
 describe('AgentChat', () => {
+  it('previews all targets in a bulk reschedule and waits for approval', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        calls: [{ name: 'rescheduleTasks', args: { taskIds: ['1', '2', '3'], newDueDate: '2026-08-02T18:30:00Z' } }],
+      }),
+    });
+    const execute = vi.fn();
+    const tasks = ['Report', 'Presentation', 'Application'].map((title, index) => ({
+      id: String(index + 1), title, priority: 'High' as const, urgency: 9, subtasks: [], createdAt: '2026-08-01T00:00:00Z',
+    }));
+
+    render(
+      <ToastProvider>
+        <AgentChat tasks={tasks} onExecuteAgentActions={execute} onPlanDay={vi.fn()} />
+      </ToastProvider>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\./i), { target: { value: 'All urgent tasks must be worked on before 6:30 PM' } });
+    fireEvent.click(screen.getByRole('button', { name: /send command/i }));
+
+    expect(await screen.findByText(/Reschedule Report, Presentation, Application to/i)).toBeInTheDocument();
+    expect(execute).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(/Approve All/i));
+    expect(execute).toHaveBeenCalledWith([{ name: 'rescheduleTasks', args: { taskIds: ['1', '2', '3'], newDueDate: '2026-08-02T18:30:00Z' } }]);
+  });
+
   it('shows an explanatory answer while holding accompanying mutations for approval', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,

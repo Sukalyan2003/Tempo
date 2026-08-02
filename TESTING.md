@@ -186,6 +186,8 @@ The relevant assertions verify:
 - repeated invalid output returns `INVALID_OUTPUT`;
 - unknown task IDs and unsupported agent tools are rejected locally.
 - agent responses with more than three calls are corrected at most twice, then rejected if still invalid.
+- multi-task deadline requests use one `rescheduleTasks` proposal, list every target before approval, and never create a summary task.
+- relative or clock-time agent deadlines are resolved by `datetime.resolve.v1` in the browser's timezone before preview.
 
 ## 8. Queueing, cancellation, and limited VRAM
 

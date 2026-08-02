@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { buildDeterministicSchedule, reconcileTaskDeadlines } from '../../server/deterministic';
+import { buildDeterministicSchedule, reconcileAgentActionDates, reconcileTaskDeadlines } from '../../server/deterministic';
 
 const task = { title: 'Submit report', priority: 'High' as const, deadline: 'next friday evening', dueDate: '2099-01-01T00:00:00Z', urgency: 9, subtasks: [] };
 
@@ -34,6 +34,16 @@ describe('deterministic AI reconciliation', () => {
     expect(result.tasks[0]).toMatchObject({ title: 'Review the architecture', deadline: 'in two weeks' });
     expect(result.tasks[0]).not.toHaveProperty('dueDate');
     expect(result.warnings[0]).toContain("Could not safely resolve 'in two weeks'");
+  });
+
+  it('replaces a bulk agent deadline phrase with the deterministic resolution', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { iso: '2026-08-02T18:30:00+00:00', interpretation: 'Sunday 2026-08-02 18:30 UTC', confidence: 0.95 } });
+    const calls = await reconcileAgentActionDates([
+      { name: 'rescheduleTasks', args: { taskIds: ['1', '2', '3'], deadline: 'before 6:30 PM' } },
+    ], '2026-08-02T16:00:00+00:00', 'UTC', execute);
+
+    expect(calls).toEqual([{ name: 'rescheduleTasks', args: { taskIds: ['1', '2', '3'], newDueDate: '2026-08-02T18:30:00+00:00' } }]);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ arguments: { phrase: 'before 6:30 PM', now: '2026-08-02T16:00:00+00:00', timezone: 'UTC' } }));
   });
 
   it('maps only feasible deterministic blocks back to known tasks', async () => {

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { AiProviderError, OllamaAiProvider } from "./server/aiProvider.js";
-import { buildDeterministicSchedule, reconcileTaskDeadlines } from "./server/deterministic.js";
+import { buildDeterministicSchedule, reconcileAgentActionDates, reconcileTaskDeadlines } from "./server/deterministic.js";
 import { executeLocalTool, localToolStatus } from "./server/toolService.js";
 
 const envPath = path.join(process.cwd(), ".env");
@@ -69,7 +69,12 @@ async function startServer() {
     } catch (error) { next(error); }
   });
   app.post("/api/ai/agent", async (req, res, next) => {
-    try { res.json({ calls: await provider.resolveAgentActions(requireObject(req) as any, requestSignal(req)) }); } catch (error) { next(error); }
+    try {
+      const body = requireObject(req);
+      const calls = await provider.resolveAgentActions(body as any, requestSignal(req));
+      const timezone = typeof body.timezone === "string" && body.timezone.length <= 100 ? body.timezone : process.env.TEMPO_TIMEZONE || "UTC";
+      res.json({ calls: await reconcileAgentActionDates(calls, new Date().toISOString(), timezone) });
+    } catch (error) { next(error); }
   });
   app.get("/api/tools/capabilities", async (_req, res, next) => {
     try { res.json(await localToolStatus()); } catch (error) { next(error); }

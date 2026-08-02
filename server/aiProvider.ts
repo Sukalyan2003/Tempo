@@ -12,14 +12,14 @@ export interface ParsedTask {
 
 export interface Subtask { title: string; estimatedMinutes: number }
 export interface ScheduledBlock { timeFrame: string; taskId: string; taskTitle: string; advice: string }
-export interface AgentCall { name: "createTask" | "rescheduleTask" | "setPriority" | "completeTask" | "planDay" | "answer"; args: Record<string, unknown> }
+export interface AgentCall { name: "createTask" | "rescheduleTask" | "rescheduleTasks" | "setPriority" | "completeTask" | "planDay" | "answer"; args: Record<string, unknown> }
 export interface InferenceDiagnostic { model: string; modelDigest?: string; promptVersion: string; latencyMs: number; outcome: string }
 export interface AiStatus { state: "available" | "degraded" | "unavailable"; provider: "ollama"; model: string; modelDigest?: string; visionModel: string; ollama: boolean; text: boolean; vision: boolean; tools: boolean; queue: { running: boolean; pending: number }; promptVersion: string; lastInference?: InferenceDiagnostic; detail?: string }
 export interface ImageInput { data: string; mimeType: string }
 export interface DraftRequest { task: string; action: string }
 export interface BreakdownRequest { taskTitle: string; subtaskTitle: string }
 export interface ScheduleRequest { tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string; subtasks?: unknown[] }>; feasibleBlocks?: ScheduledBlock[] }
-export interface AgentRequest { message: string; tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string }> }
+export interface AgentRequest { message: string; timezone?: string; tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string }> }
 
 export interface AiProvider {
   status(): Promise<AiStatus>;
@@ -269,7 +269,8 @@ export class OllamaAiProvider implements AiProvider {
     if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);
     const tools = [
       { type: "function", function: { name: "createTask", description: "Create a task", parameters: { type: "object", properties: { title: { type: "string" }, priority: { type: "string", enum: ["High", "Medium", "Low"] }, dueDate: { type: "string" }, urgency: { type: "integer", minimum: 1, maximum: 10 } }, required: ["title"] } } },
-      { type: "function", function: { name: "rescheduleTask", description: "Reschedule an existing task", parameters: { type: "object", properties: { taskId: { type: "string" }, newDueDate: { type: "string" } }, required: ["taskId", "newDueDate"] } } },
+      { type: "function", function: { name: "rescheduleTask", description: "Reschedule an existing task; copy the user's deadline wording into deadline", parameters: { type: "object", properties: { taskId: { type: "string" }, deadline: { type: "string" } }, required: ["taskId", "deadline"] } } },
+      { type: "function", function: { name: "rescheduleTasks", description: "Reschedule multiple existing tasks to the same deadline in one approval-gated proposal; copy the user's deadline wording into deadline", parameters: { type: "object", properties: { taskIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 100, uniqueItems: true }, deadline: { type: "string" } }, required: ["taskIds", "deadline"] } } },
       { type: "function", function: { name: "setPriority", description: "Change priority", parameters: { type: "object", properties: { taskId: { type: "string" }, priority: { type: "string", enum: ["High", "Medium", "Low"] } }, required: ["taskId", "priority"] } } },
       { type: "function", function: { name: "completeTask", description: "Complete a task", parameters: { type: "object", properties: { taskId: { type: "string" } }, required: ["taskId"] } } },
       { type: "function", function: { name: "planDay", description: "Open the day planner", parameters: { type: "object", properties: {} } } },
@@ -277,12 +278,13 @@ export class OllamaAiProvider implements AiProvider {
     ];
     const ids = new Set(input.tasks.map((task) => task.id));
     const allowed = new Set(tools.map((tool) => tool.function.name));
-    const basePrompt = `Tasks: ${JSON.stringify(input.tasks)}\nRequest: ${text(input.message, "message")}`;
+    const timezone = typeof input.timezone === "string" && input.timezone.length <= 100 ? input.timezone : "UTC";
+    const basePrompt = `Current time: ${new Date().toISOString()}\nTimezone: ${timezone}\nTasks: ${JSON.stringify(input.tasks)}\nRequest: ${text(input.message, "message")}`;
     let correction = "";
     let lastError: AiProviderError | undefined;
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const body = await this.inference(this.model, { model: this.model, stream: false, keep_alive: "5m", options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. Mutations are proposals and will require user approval. If an answer accompanies a mutation, clearly say that the change is proposed and has not happened yet.` }, { role: "user", content: `${basePrompt}${correction}` }] }, signal);
+      const body = await this.inference(this.model, { model: this.model, stream: false, keep_alive: "5m", options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. For a requested mutation, emit the appropriate mutation tool now; do not ask whether to proceed because Tempo's UI provides the approval step. Mutations are proposals and will require user approval. If an answer accompanies a mutation, clearly say that the change is proposed and has not happened yet. When one request changes the same deadline for multiple existing tasks, use rescheduleTasks. Never create a summary or meta-task instead of updating the referenced existing tasks unless the user explicitly asks for a new task.` }, { role: "user", content: `${basePrompt}${correction}` }] }, signal);
       const rawCalls = body?.message?.tool_calls || (body?.message?.content ? [{ function: { name: "answer", arguments: { message: body.message.content } } }] : []);
       try {
         if (!Array.isArray(rawCalls) || rawCalls.length > 3) throw new AiProviderError("INVALID_OUTPUT", "The model returned more than three tool calls.", 502);
@@ -294,8 +296,12 @@ export class OllamaAiProvider implements AiProvider {
           }
           if (!allowed.has(name) || !args || typeof args !== "object" || Array.isArray(args)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an unsupported tool.", 502);
           if (["rescheduleTask", "setPriority", "completeTask"].includes(name) && !ids.has(args.taskId)) throw new AiProviderError("INVALID_OUTPUT", "The model referenced an unknown task.", 502);
+          if (name === "rescheduleTasks") {
+            if (!Array.isArray(args.taskIds) || args.taskIds.length < 1 || args.taskIds.length > 100 || args.taskIds.some((id: unknown) => typeof id !== "string") || new Set(args.taskIds).size !== args.taskIds.length) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid bulk task selection.", 502);
+            if (args.taskIds.some((id: string) => !ids.has(id))) throw new AiProviderError("INVALID_OUTPUT", "The model referenced an unknown task.", 502);
+          }
           if (name === "setPriority" && !["High", "Medium", "Low"].includes(args.priority)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid priority.", 502);
-          if (name === "rescheduleTask" && !validDate(args.newDueDate)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid date.", 502);
+          if (["rescheduleTask", "rescheduleTasks"].includes(name) && (typeof args.deadline !== "string" || !args.deadline.trim() || args.deadline.length > 200)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid deadline phrase.", 502);
           return { name, args } as AgentCall;
         });
       } catch (error) {

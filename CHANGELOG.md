@@ -32,4 +32,6 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Draft generation explicitly excludes task metadata, preventing enrichment output from presenting invented priorities or dates.
 - Ask Tempo keeps explanatory answers visible when the same response includes mutations awaiting approval.
 - Invalid Ask Tempo tool responses receive up to two bounded correction retries before failing safely.
+- Ask Tempo can propose one approval-gated bulk reschedule for multiple referenced tasks instead of inventing a summary task.
+- Agent deadline phrases are resolved deterministically in the browser's timezone before reschedule proposals are displayed.
 - Current npm dependency advisories were resolved in the locked dependency graph.

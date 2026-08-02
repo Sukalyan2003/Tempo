@@ -88,6 +88,24 @@ describe('OllamaAiProvider validation', () => {
     await provider.resolveAgentActions({ message: 'What should I change?', tasks: [] });
 
     expect(chatBody.messages[0].content).toContain('the change is proposed and has not happened yet');
+    expect(chatBody.messages[0].content).toContain('emit the appropriate mutation tool now');
+    expect(chatBody.messages[0].content).toContain('do not ask whether to proceed');
+    expect(chatBody.messages[0].content).toContain('use rescheduleTasks');
+    expect(chatBody.messages[0].content).toContain('Never create a summary or meta-task');
+  });
+
+  it('accepts one validated bulk reschedule for multiple existing tasks', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+      ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
+      : jsonResponse({ message: { content: '', tool_calls: [{ function: { name: 'rescheduleTasks', arguments: { taskIds: ['1', '2', '3'], deadline: 'before 6:30 PM' } } }] } }));
+
+    const provider = new OllamaAiProvider();
+    await expect(provider.resolveAgentActions({
+      message: 'The three urgent tasks must be worked on before 6:30 PM',
+      timezone: 'UTC',
+      tasks: ['1', '2', '3'].map(id => ({ id, title: `Urgent ${id}`, priority: 'High', urgency: 9 })),
+    })).resolves.toEqual([{ name: 'rescheduleTasks', args: { taskIds: ['1', '2', '3'], deadline: 'before 6:30 PM' } }]);
   });
 
   it('reports model identity and privacy-safe inference diagnostics', async () => {

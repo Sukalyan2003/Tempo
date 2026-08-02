@@ -31,6 +31,7 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           message: prompt, 
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           tasks: tasks.map(t => ({ id: t.id, title: t.title, priority: t.priority, dueDate: t.dueDate, urgency: t.urgency })) 
         }),
       });
@@ -41,7 +42,7 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
       
       // Handle the actions
       const actions = calls || [];
-      const mutativeActions = actions.filter((a: any) => ['createTask', 'rescheduleTask', 'setPriority', 'completeTask'].includes(a.name));
+      const mutativeActions = actions.filter((a: any) => ['createTask', 'rescheduleTask', 'rescheduleTasks', 'setPriority', 'completeTask'].includes(a.name));
       const answerAction = actions.find((a: any) => a.name === 'answer');
       const planDayAction = actions.find((a: any) => a.name === 'planDay');
       
@@ -120,6 +121,10 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
               let text = "";
               if (action.name === 'createTask') text = `Create: "${action.args.title}"`;
               else if (action.name === 'rescheduleTask') text = `Reschedule to ${new Date(action.args.newDueDate).toLocaleString()}`;
+              else if (action.name === 'rescheduleTasks') {
+                const titles = action.args.taskIds.map((id: string) => tasks.find(task => task.id === id)?.title || id).join(', ');
+                text = `Reschedule ${titles} to ${new Date(action.args.newDueDate).toLocaleString()}`;
+              }
               else if (action.name === 'setPriority') text = `Set priority to ${action.args.priority}`;
               else if (action.name === 'completeTask') text = `Mark task ${action.args.taskId.slice(0, 4)}... as done`;
               
@@ -127,7 +132,7 @@ export function AgentChat({ tasks, onExecuteAgentActions, onPlanDay }: AgentChat
                 <li key={i} className="text-sm text-amber-800 flex items-center justify-between bg-white/50 p-2 rounded-lg">
                   <div className="flex items-center gap-2 overflow-hidden pr-2">
                     <span className="font-mono text-xs font-bold text-amber-600 truncate shrink-0">{action.name}</span>
-                    <span className="truncate">{text || JSON.stringify(action.args || {})}</span>
+                    <span className="truncate" title={text}>{text || JSON.stringify(action.args || {})}</span>
                   </div>
                   <button onClick={() => removePendingAction(i)} className="p-1 hover:bg-amber-100 rounded-full text-amber-600 shrink-0">
                     <X className="w-4 h-4" />

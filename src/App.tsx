@@ -173,6 +173,7 @@ export default function App() {
     actions.forEach(a => {
       if (a.name === 'createTask') counts.created++;
       else if (a.name === 'rescheduleTask') counts.rescheduled++;
+      else if (a.name === 'rescheduleTasks') counts.rescheduled += a.args.taskIds.length;
       else if (a.name === 'setPriority') counts.setPriority++;
       else if (a.name === 'completeTask') counts.completed++;
     });
