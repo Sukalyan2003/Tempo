@@ -31,4 +31,5 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - JSON-shaped task enrichments, saved drafts, and conversational answers render as readable Markdown instead of raw model output.
 - Draft generation explicitly excludes task metadata, preventing enrichment output from presenting invented priorities or dates.
 - Ask Tempo keeps explanatory answers visible when the same response includes mutations awaiting approval.
+- Invalid Ask Tempo tool responses receive up to two bounded correction retries before failing safely.
 - Current npm dependency advisories were resolved in the locked dependency graph.

@@ -47,11 +47,32 @@ describe('OllamaAiProvider validation', () => {
   });
 
   it('rejects agent calls that reference unknown task IDs', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] }))
-      .mockResolvedValueOnce(jsonResponse({ message: { content: '', tool_calls: [{ function: { name: 'completeTask', arguments: { taskId: 'unknown' } } }] } }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+      ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
+      : jsonResponse({ message: { content: '', tool_calls: [{ function: { name: 'completeTask', arguments: { taskId: 'unknown' } } }] } }));
     const provider = new OllamaAiProvider();
     await expect(provider.resolveAgentActions({ message: 'Complete it', tasks: [{ id: 'known', title: 'Known' }] })).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
+    expect(fetch).toHaveBeenCalledTimes(6);
+  });
+
+  it('retries too many agent calls and accepts a corrected response', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const chatBodies: any[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
+      chatBodies.push(JSON.parse(String(init?.body)));
+      const calls = chatBodies.length === 1
+        ? Array.from({ length: 4 }, (_, index) => ({ function: { name: 'answer', arguments: { message: `Answer ${index}` } } }))
+        : [{ function: { name: 'answer', arguments: { message: 'Corrected answer' } } }];
+      return jsonResponse({ message: { content: '', tool_calls: calls } });
+    });
+
+    const provider = new OllamaAiProvider();
+    await expect(provider.resolveAgentActions({ message: 'Help me choose', tasks: [] })).resolves.toEqual([
+      { name: 'answer', args: { message: 'Corrected answer' } },
+    ]);
+    expect(chatBodies).toHaveLength(2);
+    expect(chatBodies[1].messages[1].content).toContain('at most three total tool calls');
   });
 
   it('tells the model not to claim proposed mutations already happened', async () => {

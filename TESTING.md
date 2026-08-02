@@ -185,6 +185,7 @@ The relevant assertions verify:
 - no more than two correction retries occur;
 - repeated invalid output returns `INVALID_OUTPUT`;
 - unknown task IDs and unsupported agent tools are rejected locally.
+- agent responses with more than three calls are corrected at most twice, then rejected if still invalid.
 
 ## 8. Queueing, cancellation, and limited VRAM
 

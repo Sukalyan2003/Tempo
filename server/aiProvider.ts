@@ -275,19 +275,35 @@ export class OllamaAiProvider implements AiProvider {
       { type: "function", function: { name: "planDay", description: "Open the day planner", parameters: { type: "object", properties: {} } } },
       { type: "function", function: { name: "answer", description: "Answer or ask for clarification", parameters: { type: "object", properties: { message: { type: "string" } }, required: ["message"] } } }
     ];
-    const body = await this.inference(this.model, { model: this.model, stream: false, keep_alive: "5m", options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. Mutations are proposals and will require user approval. If an answer accompanies a mutation, clearly say that the change is proposed and has not happened yet.` }, { role: "user", content: `Tasks: ${JSON.stringify(input.tasks)}\nRequest: ${text(input.message, "message")}` }] }, signal);
-    const rawCalls = body?.message?.tool_calls || (body?.message?.content ? [{ function: { name: "answer", arguments: { message: body.message.content } } }] : []);
-    if (!Array.isArray(rawCalls) || rawCalls.length > 3) throw new AiProviderError("INVALID_OUTPUT", "The model returned too many or invalid tool calls.", 502);
     const ids = new Set(input.tasks.map((task) => task.id));
     const allowed = new Set(tools.map((tool) => tool.function.name));
-    return rawCalls.map((call: any) => {
-      const name = call?.function?.name;
-      const args = call?.function?.arguments;
-      if (!allowed.has(name) || !args || typeof args !== "object") throw new AiProviderError("INVALID_OUTPUT", "The model proposed an unsupported tool.", 502);
-      if (["rescheduleTask", "setPriority", "completeTask"].includes(name) && !ids.has(args.taskId)) throw new AiProviderError("INVALID_OUTPUT", "The model referenced an unknown task.", 502);
-      if (name === "setPriority" && !["High", "Medium", "Low"].includes(args.priority)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid priority.", 502);
-      if (name === "rescheduleTask" && !validDate(args.newDueDate)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid date.", 502);
-      return { name, args } as AgentCall;
-    });
+    const basePrompt = `Tasks: ${JSON.stringify(input.tasks)}\nRequest: ${text(input.message, "message")}`;
+    let correction = "";
+    let lastError: AiProviderError | undefined;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const body = await this.inference(this.model, { model: this.model, stream: false, keep_alive: "5m", options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. Mutations are proposals and will require user approval. If an answer accompanies a mutation, clearly say that the change is proposed and has not happened yet.` }, { role: "user", content: `${basePrompt}${correction}` }] }, signal);
+      const rawCalls = body?.message?.tool_calls || (body?.message?.content ? [{ function: { name: "answer", arguments: { message: body.message.content } } }] : []);
+      try {
+        if (!Array.isArray(rawCalls) || rawCalls.length > 3) throw new AiProviderError("INVALID_OUTPUT", "The model returned more than three tool calls.", 502);
+        return rawCalls.map((call: any) => {
+          const name = call?.function?.name;
+          let args = call?.function?.arguments;
+          if (typeof args === "string") {
+            try { args = JSON.parse(args); } catch { throw new AiProviderError("INVALID_OUTPUT", "The model returned malformed tool arguments.", 502); }
+          }
+          if (!allowed.has(name) || !args || typeof args !== "object" || Array.isArray(args)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an unsupported tool.", 502);
+          if (["rescheduleTask", "setPriority", "completeTask"].includes(name) && !ids.has(args.taskId)) throw new AiProviderError("INVALID_OUTPUT", "The model referenced an unknown task.", 502);
+          if (name === "setPriority" && !["High", "Medium", "Low"].includes(args.priority)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid priority.", 502);
+          if (name === "rescheduleTask" && !validDate(args.newDueDate)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid date.", 502);
+          return { name, args } as AgentCall;
+        });
+      } catch (error) {
+        if (!(error instanceof AiProviderError) || error.code !== "INVALID_OUTPUT") throw error;
+        lastError = error;
+        correction = `\nThe previous tool response was rejected: ${error.message} Return a corrected response with at most three total tool calls.`;
+      }
+    }
+    throw lastError || new AiProviderError("INVALID_OUTPUT", "The model failed to return valid tool calls.", 502);
   }
 }
