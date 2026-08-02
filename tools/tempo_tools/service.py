@@ -82,10 +82,11 @@ def build_schedule(args: dict[str, Any]) -> dict[str, Any]:
         raise ToolFailure("tasks must be an array of at most 100 items")
     start_hour = int(args.get("startHour", 9))
     end_hour = int(args.get("endHour", 17))
+    start_minute = int(args.get("startMinute", start_hour * 60))
     break_minutes = int(args.get("breakMinutes", 10))
-    if not 0 <= start_hour < end_hour <= 24 or not 0 <= break_minutes <= 60:
+    if not 0 <= start_hour < end_hour <= 24 or not start_hour * 60 <= start_minute <= end_hour * 60 or not 0 <= break_minutes <= 60:
         raise ToolFailure("working hours or break duration are invalid")
-    cursor = start_hour * 60
+    cursor = start_minute
     limit = end_hour * 60
     blocks = []
     ordered = sorted(tasks, key=lambda item: (-int(item.get("urgency", 5)), str(item.get("dueDate", "9999"))))
@@ -101,7 +102,7 @@ def build_schedule(args: dict[str, Any]) -> dict[str, Any]:
         blocks.append({"taskId": task_id, "taskTitle": title, "start": f"{start // 60:02d}:{start % 60:02d}", "end": f"{end // 60:02d}:{end % 60:02d}"})
         cursor = end + break_minutes
     scheduled = {block["taskId"] for block in blocks}
-    return {"blocks": blocks, "unscheduledTaskIds": [task["id"] for task in tasks if task.get("id") not in scheduled], "availableMinutes": (end_hour - start_hour) * 60}
+    return {"blocks": blocks, "unscheduledTaskIds": [task["id"] for task in tasks if task.get("id") not in scheduled], "availableMinutes": max(0, limit - start_minute)}
 
 
 def read_file(args: dict[str, Any]) -> dict[str, Any]:

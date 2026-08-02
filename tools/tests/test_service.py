@@ -30,6 +30,14 @@ class ToolTests(unittest.TestCase):
         self.assertEqual([item["taskId"] for item in result["blocks"]], ["urgent"])
         self.assertEqual(result["unscheduledTaskIds"], ["later"])
 
+    def test_schedule_starts_at_supplied_current_time(self):
+        result = service.build_schedule({"startHour": 9, "startMinute": 14 * 60 + 20, "endHour": 17, "breakMinutes": 10, "tasks": [
+            {"id": "current", "title": "Current task", "urgency": 8, "estimatedMinutes": 30},
+        ]})
+        self.assertEqual(result["blocks"][0]["start"], "14:20")
+        self.assertEqual(result["blocks"][0]["end"], "14:50")
+        self.assertEqual(result["availableMinutes"], 160)
+
     def test_file_read_requires_approval_and_configured_root(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "note.txt")
