@@ -38,14 +38,27 @@ def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
     if not phrase or len(phrase) > 200:
         raise ToolFailure("phrase must be 1-200 characters")
     try:
-        now = datetime.fromisoformat(args["now"]) if args.get("now") else datetime.now(ZoneInfo(str(args.get("timezone", "UTC"))))
+        timezone = ZoneInfo(str(args.get("timezone", "UTC")))
+        now = datetime.fromisoformat(args["now"]).astimezone(timezone) if args.get("now") else datetime.now(timezone)
     except (ValueError, ZoneInfoNotFoundError) as exc:
         raise ToolFailure("now or timezone is invalid") from exc
     if now.tzinfo is None:
         raise ToolFailure("now must include a timezone")
 
     confidence = 1.0
-    if phrase == "today":
+    clock = re.fullmatch(r"(?:(today|tomorrow)\s+)?(?:(?:at|by|before)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)", phrase)
+    if clock:
+        hour = int(clock.group(2))
+        minute = int(clock.group(3) or 0)
+        if not 1 <= hour <= 12 or not 0 <= minute <= 59:
+            raise ToolFailure("clock time is invalid")
+        hour = (hour % 12) + (12 if clock.group(4) == "pm" else 0)
+        day_offset = 1 if clock.group(1) == "tomorrow" else 0
+        result = (now + timedelta(days=day_offset)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if day_offset == 0 and result <= now:
+            raise ToolFailure("that time has already passed today; specify tomorrow if intended")
+        confidence = 0.95
+    elif phrase == "today":
         result = now.replace(hour=17, minute=0, second=0, microsecond=0)
     elif phrase == "tomorrow":
         result = (now + timedelta(days=1)).replace(hour=17, minute=0, second=0, microsecond=0)
@@ -53,7 +66,7 @@ def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
         weekdays = {name: index for index, name in enumerate(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))}
         match = re.fullmatch(r"(?:next\s+)?(" + "|".join(weekdays) + r")(?:\s+(morning|afternoon|evening))?", phrase)
         if not match:
-            raise ToolFailure("supported phrases are today, tomorrow, and [next] weekday with an optional time of day")
+            raise ToolFailure("supported phrases are a future clock time, today, tomorrow, and [next] weekday with an optional time of day")
         days = (weekdays[match.group(1)] - now.weekday()) % 7
         if days == 0:
             days += 7

@@ -13,6 +13,15 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(result["iso"], "2026-07-24T18:00:00+00:00")
         self.assertEqual(result["confidence"], 0.9)
 
+    def test_resolves_future_clock_time_in_configured_timezone(self):
+        result = service.resolve_datetime({
+            "phrase": "before 6:30 PM",
+            "now": "2026-08-02T20:00:00+00:00",
+            "timezone": "America/New_York",
+        })
+        self.assertEqual(result["iso"], "2026-08-02T18:30:00-04:00")
+        self.assertEqual(result["confidence"], 0.95)
+
     def test_schedule_does_not_overfill_day(self):
         result = service.build_schedule({"startHour": 9, "endHour": 10, "breakMinutes": 10, "tasks": [
             {"id": "urgent", "title": "Urgent", "urgency": 10, "estimatedMinutes": 40},
