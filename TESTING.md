@@ -188,6 +188,7 @@ The relevant assertions verify:
 - agent responses with more than three calls are corrected at most twice, then rejected if still invalid.
 - multi-task deadline requests use one `rescheduleTasks` proposal, list every target before approval, and never create a summary task.
 - relative or clock-time agent deadlines are resolved by `datetime.resolve.v1` in the browser's timezone before preview.
+- approving a reschedule clears stale deadline wording; task cards and attention reasons show the same localized due time.
 
 ## 8. Queueing, cancellation, and limited VRAM
 

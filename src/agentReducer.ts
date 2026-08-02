@@ -22,6 +22,7 @@ export function applyAgentActions(tasks: any[], actions: any[]) {
         newTasks[idx] = { 
           ...newTasks[idx], 
           dueDate: newDueDate, 
+          deadline: undefined,
           lastTouched: new Date().toISOString() 
         };
       }
@@ -30,7 +31,7 @@ export function applyAgentActions(tasks: any[], actions: any[]) {
       const selectedIds = new Set(taskIds);
       const touchedAt = new Date().toISOString();
       newTasks.forEach((task, idx) => {
-        if (selectedIds.has(task.id)) newTasks[idx] = { ...task, dueDate: newDueDate, lastTouched: touchedAt };
+        if (selectedIds.has(task.id)) newTasks[idx] = { ...task, dueDate: newDueDate, deadline: undefined, lastTouched: touchedAt };
       });
     } else if (action.name === 'setPriority') {
       const { taskId, priority } = action.args;

@@ -33,6 +33,7 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 - [x] Retry malformed or excessive agent tool calls twice while retaining the three-call safety limit.
 - [x] Support validated bulk deadline proposals for requests that refer to multiple existing tasks.
 - [x] Resolve agent-proposed deadline phrases deterministically instead of trusting model date arithmetic.
+- [x] Keep task-card and attention-section deadline displays synchronized after rescheduling.
 
 ## 2. Capability tool contract and consent
 

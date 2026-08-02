@@ -17,21 +17,22 @@ describe('agentReducer', () => {
 
   it('handles rescheduleTask by updating the target task and skipping unknown', () => {
     const initialTasks = [
-      { id: '1', title: 'Task 1', dueDate: null }
+      { id: '1', title: 'Task 1', dueDate: null, deadline: 'after 9:30 PM' }
     ];
     const { newTasks } = applyAgentActions(initialTasks, [
       { name: 'rescheduleTask', args: { taskId: '1', newDueDate: '2025-01-01T00:00:00Z' } },
       { name: 'rescheduleTask', args: { taskId: 'non-existent', newDueDate: '2025-01-01T00:00:00Z' } }
     ]);
     expect(newTasks[0].dueDate).toBe('2025-01-01T00:00:00Z');
+    expect(newTasks[0].deadline).toBeUndefined();
     expect(newTasks.length).toBe(1);
   });
 
   it('handles rescheduleTasks by updating every selected existing task', () => {
     const initialTasks = [
-      { id: '1', title: 'Task 1', dueDate: null },
-      { id: '2', title: 'Task 2', dueDate: null },
-      { id: '3', title: 'Task 3', dueDate: null },
+      { id: '1', title: 'Task 1', dueDate: null, deadline: 'after 9:30 PM' },
+      { id: '2', title: 'Task 2', dueDate: null, deadline: 'after 9:30 PM' },
+      { id: '3', title: 'Task 3', dueDate: null, deadline: 'after 9:30 PM' },
       { id: '4', title: 'Unselected', dueDate: null },
     ];
 
@@ -40,6 +41,7 @@ describe('agentReducer', () => {
     ]);
 
     expect(newTasks.slice(0, 3).every(task => task.dueDate === '2026-08-02T18:30:00Z')).toBe(true);
+    expect(newTasks.slice(0, 3).every(task => task.deadline === undefined)).toBe(true);
     expect(newTasks[3].dueDate).toBeNull();
   });
 

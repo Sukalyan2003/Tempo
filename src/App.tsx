@@ -11,6 +11,7 @@ import { useLocalStorage } from './hooks/useLocalStorage';
 import { useToast } from './components/ToastContext';
 import { applyAgentActions } from './agentReducer';
 import { formatGeneratedContent } from './generatedContent';
+import { formatTaskDueDate } from './taskDates';
 
 import { AgentChat } from './components/AgentChat';
 import { DailyBrief } from './components/DailyBrief';
@@ -94,7 +95,7 @@ export default function App() {
         return { ...t, urgency: 10, priority: 'High' as const };
       }
       
-      const soonMsg = `Due within 24h. Urgency escalated.`;
+      const soonMsg = `Due ${formatTaskDueDate(t.dueDate, now) || 'within 24h'}. Urgency escalated.`;
       if (hoursLeft >= 0 && hoursLeft <= 24 && (t.urgency < 8 || newReasons[t.id] !== soonMsg)) {
         changed = true;
         if (newReasons[t.id] !== soonMsg) {

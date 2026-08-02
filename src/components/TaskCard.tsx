@@ -2,6 +2,7 @@ import { Task } from '../types';
 import { Play, Calendar, CheckCircle, Clock, FileText } from 'lucide-react';
 import React from 'react';
 import { useToast } from './ToastContext';
+import { formatTaskDueDate } from '../taskDates';
 
 interface TaskCardProps {
   task: Task;
@@ -50,6 +51,7 @@ export function TaskCard({ task, onExecute, onComplete, onFocus, onUpdate }: Tas
   const subtasks = task.subtasks || [];
   const displaySubtasks = isExpanded ? subtasks : subtasks.slice(0, 3);
   const hasMoreSubtasks = subtasks.length > 3;
+  const dueDateLabel = task.dueDate ? formatTaskDueDate(task.dueDate) : undefined;
   
   return (
     <div className={`p-5 rounded-2xl border h-fit ${isHighPriority ? 'border-amber-200 bg-amber-50/50' : 'border-gray-200 bg-white'} shadow-sm transition-all hover:shadow-md flex flex-col gap-4`}>
@@ -64,10 +66,10 @@ export function TaskCard({ task, onExecute, onComplete, onFocus, onUpdate }: Tas
              }`}>
                {task.priority} Priority
              </span>
-             {task.deadline && (
+             {(dueDateLabel || task.deadline) && (
                <span className="flex items-center gap-1">
                  <Calendar className="w-3.5 h-3.5" />
-                 {task.deadline}
+                 {dueDateLabel ? `Due ${dueDateLabel}` : task.deadline}
                </span>
              )}
              <span className="flex items-center gap-1">

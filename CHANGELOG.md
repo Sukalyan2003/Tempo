@@ -34,4 +34,5 @@ All notable changes to Tempo are documented here. Tempo follows semantic version
 - Invalid Ask Tempo tool responses receive up to two bounded correction retries before failing safely.
 - Ask Tempo can propose one approval-gated bulk reschedule for multiple referenced tasks instead of inventing a summary task.
 - Agent deadline phrases are resolved deterministically in the browser's timezone before reschedule proposals are displayed.
+- Rescheduled task cards discard stale deadline wording and display the authoritative localized due time used by escalation.
 - Current npm dependency advisories were resolved in the locked dependency graph.
