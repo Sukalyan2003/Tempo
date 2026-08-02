@@ -18,7 +18,8 @@ export interface AiStatus { state: "available" | "degraded" | "unavailable"; pro
 export interface ImageInput { data: string; mimeType: string }
 export interface DraftRequest { task: string; action: string }
 export interface BreakdownRequest { taskTitle: string; subtaskTitle: string }
-export interface ScheduleRequest { tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string; subtasks?: unknown[] }>; feasibleBlocks?: ScheduledBlock[] }
+export interface FixedCommitment { id: string; title: string; start: string; end: string }
+export interface ScheduleRequest { tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string; subtasks?: unknown[] }>; fixedCommitments?: FixedCommitment[]; feasibleBlocks?: ScheduledBlock[] }
 export interface AgentRequest { message: string; timezone?: string; tasks: Array<{ id: string; title: string; priority?: string; urgency?: number; dueDate?: string }> }
 
 export interface AiProvider {

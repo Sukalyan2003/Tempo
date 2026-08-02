@@ -44,6 +44,13 @@ function isAbsoluteDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}(?:[T ]|$)/.test(value) && Number.isFinite(Date.parse(value));
 }
 
+function timeMinutes(value: unknown): number | undefined {
+  if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) return undefined;
+  const [hour, minute] = value.split(":").map(Number);
+  if (hour > 23 || minute > 59) return undefined;
+  return hour * 60 + minute;
+}
+
 const relativeDeadlinePattern = /\b(?:today|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:morning|afternoon|evening))?|(?:in|within)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(?:day|week|month|year)s?|(?:later\s+)?(?:this|next)\s+(?:week|month|year))\b/i;
 const titleStopWords = new Set(["the", "and", "for", "with", "next", "this", "today", "tomorrow"]);
 
@@ -103,6 +110,16 @@ export async function buildDeterministicSchedule(
   execute: ToolExecutor = executeLocalTool,
 ): Promise<DeterministicSchedule> {
   if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);
+  if (input.fixedCommitments !== undefined && (!Array.isArray(input.fixedCommitments) || input.fixedCommitments.length > 100)) throw new AiProviderError("INVALID_INPUT", "fixedCommitments must be an array of at most 100 items.", 400);
+  const fixedCommitments = (input.fixedCommitments || []).map((commitment) => {
+    const start = timeMinutes(commitment?.start);
+    const end = timeMinutes(commitment?.end);
+    if (!commitment || typeof commitment.id !== "string" || !commitment.id || typeof commitment.title !== "string" || !commitment.title.trim() || start === undefined || end === undefined || start >= end) {
+      throw new AiProviderError("INVALID_INPUT", "Each fixed commitment needs an ID, title, and valid start/end times.", 400);
+    }
+    return { id: commitment.id, title: commitment.title.trim(), start: commitment.start, end: commitment.end, startMinute: start, endMinute: end };
+  }).sort((left, right) => left.startMinute - right.startMinute);
+  if (fixedCommitments.some((commitment, index) => index > 0 && commitment.startMinute < fixedCommitments[index - 1].endMinute)) throw new AiProviderError("INVALID_INPUT", "Fixed commitments cannot overlap each other.", 400);
   const tasks = input.tasks.map((task) => {
     if (!task || typeof task.id !== "string" || !task.id || typeof task.title !== "string" || !task.title.trim()) throw new AiProviderError("INVALID_INPUT", "Each task needs an ID and title.", 400);
     const estimates = Array.isArray(task.subtasks)
@@ -121,17 +138,22 @@ export async function buildDeterministicSchedule(
   });
   const result = await execute({
     name: "schedule.build.v1",
-    arguments: { tasks, startHour: options.startHour, startMinute: options.startMinute, endHour: options.endHour, breakMinutes: options.breakMinutes },
+    arguments: { tasks, fixedCommitments: fixedCommitments.map(({ id, title, start, end }) => ({ id, title, start, end })), startHour: options.startHour, startMinute: options.startMinute, endHour: options.endHour, breakMinutes: options.breakMinutes },
   }) as any;
   if (!result?.ok || !Array.isArray(result.data?.blocks) || !Array.isArray(result.data?.unscheduledTaskIds)) throw new AiProviderError("INVALID_OUTPUT", "The schedule builder returned malformed output.", 502);
   const inputById = new Map(tasks.map((task) => [task.id, task]));
   const seen = new Set<string>();
+  let previousEnd = options.startMinute ?? (options.startHour ?? 9) * 60;
   const blocks = result.data.blocks.map((block: any) => {
     const task = inputById.get(block?.taskId);
-    if (!task || seen.has(task.id) || typeof block.start !== "string" || typeof block.end !== "string" || !/^\d{2}:\d{2}$/.test(block.start) || !/^\d{2}:\d{2}$/.test(block.end)) {
+    const start = timeMinutes(block?.start);
+    const end = timeMinutes(block?.end);
+    const overlapsCommitment = start !== undefined && end !== undefined && fixedCommitments.some((commitment) => start < commitment.endMinute && end > commitment.startMinute);
+    if (!task || seen.has(task.id) || start === undefined || end === undefined || start < previousEnd || start >= end || end > (options.endHour ?? 17) * 60 || overlapsCommitment) {
       throw new AiProviderError("INVALID_OUTPUT", "The schedule builder returned an invalid block.", 502);
     }
     seen.add(task.id);
+    previousEnd = end;
     const advice = task.nextStep ? `Start with: ${task.nextStep.replace(/[.!?]+$/, "")}.` : "Choose the next concrete step and work on it for this block.";
     return { timeFrame: `${block.start}–${block.end}`, taskId: task.id, taskTitle: task.title, advice };
   });

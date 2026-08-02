@@ -88,6 +88,30 @@ def build_schedule(args: dict[str, Any]) -> dict[str, Any]:
         raise ToolFailure("working hours or break duration are invalid")
     cursor = start_minute
     limit = end_hour * 60
+    fixed_commitments = args.get("fixedCommitments", [])
+    if not isinstance(fixed_commitments, list) or len(fixed_commitments) > 100:
+        raise ToolFailure("fixedCommitments must be an array of at most 100 items")
+
+    def clock_minutes(value: Any) -> int:
+        if not isinstance(value, str) or not re.fullmatch(r"\d{2}:\d{2}", value):
+            raise ToolFailure("commitment times must use HH:MM")
+        hour, minute = map(int, value.split(":"))
+        if not 0 <= hour <= 23 or not 0 <= minute <= 59:
+            raise ToolFailure("commitment time is invalid")
+        return hour * 60 + minute
+
+    busy = []
+    for commitment in fixed_commitments:
+        if not isinstance(commitment, dict) or not isinstance(commitment.get("id"), str) or not isinstance(commitment.get("title"), str):
+            raise ToolFailure("each fixed commitment needs an id and title")
+        start, end = clock_minutes(commitment.get("start")), clock_minutes(commitment.get("end"))
+        if start >= end:
+            raise ToolFailure("fixed commitment start must be before end")
+        busy.append((start, end))
+    busy.sort()
+    if any(start < busy[index - 1][1] for index, (start, _end) in enumerate(busy) if index > 0):
+        raise ToolFailure("fixed commitments cannot overlap")
+
     blocks = []
     ordered = sorted(tasks, key=lambda item: (-int(item.get("urgency", 5)), str(item.get("dueDate", "9999"))))
     for task in ordered:
@@ -96,13 +120,28 @@ def build_schedule(args: dict[str, Any]) -> dict[str, Any]:
         minutes = int(task.get("estimatedMinutes", 30))
         if not isinstance(task_id, str) or not isinstance(title, str) or not 5 <= minutes <= 480:
             raise ToolFailure("each task needs id, title, and a 5-480 minute estimate")
-        if cursor + minutes > limit:
+        candidate = cursor
+        for busy_start, busy_end in busy:
+            if candidate >= busy_end:
+                continue
+            if candidate + minutes <= busy_start:
+                break
+            candidate = busy_end
+        if candidate + minutes > limit:
             continue
-        start, end = cursor, cursor + minutes
+        start, end = candidate, candidate + minutes
         blocks.append({"taskId": task_id, "taskTitle": title, "start": f"{start // 60:02d}:{start % 60:02d}", "end": f"{end // 60:02d}:{end % 60:02d}"})
         cursor = end + break_minutes
     scheduled = {block["taskId"] for block in blocks}
-    return {"blocks": blocks, "unscheduledTaskIds": [task["id"] for task in tasks if task.get("id") not in scheduled], "availableMinutes": max(0, limit - start_minute)}
+    reserved_minutes = sum(
+        max(0, min(limit, busy_end) - max(start_minute, busy_start))
+        for busy_start, busy_end in busy
+    )
+    return {
+        "blocks": blocks,
+        "unscheduledTaskIds": [task["id"] for task in tasks if task.get("id") not in scheduled],
+        "availableMinutes": max(0, limit - start_minute - reserved_minutes),
+    }
 
 
 def read_file(args: dict[str, Any]) -> dict[str, Any]:

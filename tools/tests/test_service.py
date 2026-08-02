@@ -38,6 +38,19 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(result["blocks"][0]["end"], "14:50")
         self.assertEqual(result["availableMinutes"], 160)
 
+    def test_schedule_moves_work_outside_fixed_commitments(self):
+        result = service.build_schedule({
+            "startHour": 9,
+            "startMinute": 20 * 60 + 10,
+            "endHour": 23,
+            "breakMinutes": 10,
+            "fixedCommitments": [{"id": "class", "title": "Evening class", "start": "20:30", "end": "21:30"}],
+            "tasks": [{"id": "podcast", "title": "Work on podcast", "urgency": 8, "estimatedMinutes": 30}],
+        })
+        self.assertEqual(result["blocks"][0]["start"], "21:30")
+        self.assertEqual(result["blocks"][0]["end"], "22:00")
+        self.assertEqual(result["availableMinutes"], 110)
+
     def test_file_read_requires_approval_and_configured_root(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "note.txt")

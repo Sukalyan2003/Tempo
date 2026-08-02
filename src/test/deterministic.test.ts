@@ -59,6 +59,25 @@ describe('deterministic AI reconciliation', () => {
     expect(() => currentMinuteInTimezone(new Date('2026-08-02T12:07:00Z'), 'Invalid/Timezone')).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });
 
+  it('passes fixed commitments to the scheduler and accepts only non-overlapping work', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [{ taskId: 'podcast', start: '21:30', end: '22:00' }], unscheduledTaskIds: [] } });
+    const result = await buildDeterministicSchedule({
+      tasks: [{ id: 'podcast', title: 'Work on podcast' }],
+      fixedCommitments: [{ id: 'class', title: 'Evening class', start: '20:30', end: '21:30' }],
+    }, { startHour: 9, startMinute: 20 * 60 + 10, endHour: 23 }, execute);
+
+    expect(result.blocks[0].timeFrame).toBe('21:30–22:00');
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ arguments: expect.objectContaining({ fixedCommitments: [{ id: 'class', title: 'Evening class', start: '20:30', end: '21:30' }] }) }));
+  });
+
+  it('rejects scheduler output that overlaps a fixed commitment', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [{ taskId: 'podcast', start: '20:10', end: '20:40' }], unscheduledTaskIds: [] } });
+    await expect(buildDeterministicSchedule({
+      tasks: [{ id: 'podcast', title: 'Work on podcast' }],
+      fixedCommitments: [{ id: 'class', title: 'Evening class', start: '20:30', end: '21:30' }],
+    }, { startHour: 9, startMinute: 20 * 60 + 10, endHour: 23 }, execute)).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
+  });
+
   it('warns when work does not fit instead of silently dropping it', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, data: { blocks: [], unscheduledTaskIds: ['task-1'] } });
     const result = await buildDeterministicSchedule({ tasks: [{ id: 'task-1', title: 'Long task' }] }, {}, execute);
