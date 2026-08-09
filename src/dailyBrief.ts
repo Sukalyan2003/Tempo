@@ -27,7 +27,7 @@ export function formatDailyBrief(raw: string): string {
       const title = typeof item.taskTitle === 'string' ? item.taskTitle : 'At-risk task';
       const details = [shortDate(item.dueDate) ? `Due ${shortDate(item.dueDate)}` : undefined, typeof item.priority === 'string' ? `${item.priority} priority` : undefined].filter(Boolean).join(' · ');
       const subtasks = Array.isArray(item.subtasks) ? item.subtasks.filter((step: unknown) => typeof step === 'string' && step.trim()).join('; ') : '';
-      return `- **${title}**${details ? ` — ${details}` : ''}${subtasks ? `\n  - Next steps: ${subtasks}` : ''}`;
+      return `- **${title}**${details ? ` - ${details}` : ''}${subtasks ? `\n  - Next steps: ${subtasks}` : ''}`;
     });
     sections.push(`## At-risk deadlines\n\n${items.join('\n')}`);
   }

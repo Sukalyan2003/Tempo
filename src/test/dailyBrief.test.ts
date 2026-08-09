@@ -9,7 +9,7 @@ describe('formatDailyBrief', () => {
     } });
     const result = formatDailyBrief(raw);
     expect(result).toContain('## At-risk deadlines');
-    expect(result).toContain('**Finalize submission** — Due 2026-07-18 · High priority');
+    expect(result).toContain('**Finalize submission** - Due 2026-07-18 · High priority');
     expect(result).toContain('1. Record the video demo (30 min)');
     expect(result).not.toContain('localTaskBrief');
     expect(result).not.toContain('urgency');

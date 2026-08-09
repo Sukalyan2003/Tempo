@@ -2,7 +2,7 @@
 
 All notable changes to Tempo are documented here. Tempo follows semantic versioning from the portfolio MVP onward.
 
-## 0.1.0 — 2026-07-28
+## 0.1.0 - 2026-07-28
 
 ### Added
 

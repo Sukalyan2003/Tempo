@@ -447,7 +447,7 @@ export default function App() {
                 <Clock className="w-6 h-6 text-amber-600" />
                 <h2 className="text-xl font-bold tracking-tight text-amber-900">Lingering</h2>
               </div>
-              <p className="text-amber-800 text-sm mb-4">This has been sitting a while — still relevant?</p>
+              <p className="text-amber-800 text-sm mb-4">This has been sitting a while - still relevant?</p>
               <div className="space-y-3">
                 {lingeringTasks.map(t => (
                   <div key={t.id} className="flex flex-col sm:flex-row sm:items-center justify-between bg-white rounded-2xl p-4 border border-amber-100 shadow-sm gap-4">

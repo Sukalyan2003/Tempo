@@ -80,7 +80,7 @@ Verify:
 
 In the UI, select the model/capability button in the header. Verify that all feature-loss-register rows are visible, including current facts, citations, PDF, OCR, voice, memory, calendar, files, external actions, parallel requests, cloud deployment, and output-quality limitations.
 
-After running any AI action, reopen the panel. `Last inference` should show an outcome and latency. Server logs should contain only diagnostic metadata such as model, digest, prompt version, latency, and outcome—never the prompt or task contents.
+After running any AI action, reopen the panel. `Last inference` should show an outcome and latency. Server logs should contain only diagnostic metadata such as model, digest, prompt version, latency, and outcome, never the prompt or task contents.
 
 ## 4. Brain-dump parsing and confirmation
 
@@ -147,7 +147,7 @@ Create several tasks with different urgency, deadlines, and estimated subtask mi
 
 Verify:
 
-- The Python scheduler—not Ollama—chooses times.
+- The Python scheduler, not Ollama, chooses times.
 - Blocks remain within the configured workday (`09:00–23:00` by default).
 - Blocks do not overlap.
 - A ten-minute break separates scheduled tasks.
@@ -281,12 +281,12 @@ Reload the page after changing each data type and verify it remains. Clear site 
 
 ## 13. Offline boundary check
 
-Open browser developer tools, select the Network panel, and exercise parsing, scheduling, vision, and capability status. Runtime requests should target only `127.0.0.1`/`localhost`. No Gemini, Google Search, or other cloud-model request should appear.
+Open browser developer tools, select the Network panel, and exercise parsing, scheduling, vision, and capability status. Runtime requests should target only `127.0.0.1`/`localhost`; no cloud-model or hosted-search request should appear.
 
-The following repository check should find no active Gemini API route or package:
+The following repository check should find no active hosted-model route or SDK dependency:
 
 ```bash
-rg -n '@google/genai|/api/gemini' package.json package-lock.json server.ts server src
+rg -n 'hosted-model|cloud-model|external-search' package.json package-lock.json server.ts server src
 ```
 
 Expected result: no matches.

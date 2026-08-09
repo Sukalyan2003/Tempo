@@ -54,7 +54,7 @@ flowchart TB
     class N,Q boundary;
 ```
 
-The Node process owns consent, validation, orchestration, model communication, and safe error mapping. Python exposes only registered typed operations—never arbitrary Python, shell, or unrestricted filesystem execution. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detailed request, scheduling, queue, security, and data-ownership diagrams.
+The Node process owns consent, validation, orchestration, model communication, and safe error mapping. Python exposes only registered typed operations, never arbitrary Python, shell, or unrestricted filesystem execution. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detailed request, scheduling, queue, security, and data-ownership diagrams.
 
 ## Quick start
 
@@ -183,6 +183,8 @@ The delivered artifact contains the compiled frontend/server bundle, locked Node
 | Snapback interoperability | Design-only future work; no active runtime surface |
 
 The complete implementation roadmap is tracked in [ROADMAP.md](ROADMAP.md). Snapback's deferred design and historical prototype recovery instructions are isolated in [docs/FUTURE_SNAPBACK.md](docs/FUTURE_SNAPBACK.md).
+
+This project is source-available for inspection but is not open source. See [LICENSE](LICENSE); all rights are reserved.
 
 ## Repository map
 

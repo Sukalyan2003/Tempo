@@ -191,7 +191,7 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 rounded-full px-2 py-0.5">Reserved</span>
                 </div>
                 <div className="font-semibold text-gray-900 mb-1 leading-tight">{item.commitment.title}</div>
-                <div className="text-sm text-amber-800/80">Fixed commitment — generated work will not overlap this time.</div>
+                <div className="text-sm text-amber-800/80">Fixed commitment - generated work will not overlap this time.</div>
               </div>
             </div>
           ))}
