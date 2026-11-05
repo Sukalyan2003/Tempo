@@ -58,6 +58,10 @@ The Node process owns consent, validation, orchestration, model communication, a
 
 ## Quick start
 
+For the already-started owner review, use [the current walkthrough](docs/OWNER_WALKTHROUGH.md).
+It identifies the model-free checks and the pending confirmation-preview gap.
+The installation commands below are for an explicitly requested fresh setup.
+
 ### Prerequisites
 
 - Node.js 20 or newer
@@ -68,7 +72,7 @@ The Node process owns consent, validation, orchestration, model communication, a
 Install the model and locked dependencies, then generate an ignored local `.env` with a random loopback token:
 
 ```bash
-ollama pull qwen3:4b-instruct
+ollama list  # reuse a compatible installed chat model; no fixed model is required
 npm ci
 cd tools && uv sync --locked && cd ..
 npm run setup:local
@@ -93,10 +97,10 @@ The text-only core can run without Python, but verified relative dates and deter
 ### Optional vision
 
 ```bash
-ollama pull qwen3-vl:2b-instruct-q4_K_M
+ollama list  # optional: choose an installed multimodal model
 ```
 
-Tempo detects the model dynamically. JPEG, PNG, and WebP inputs are resized to a 1280-pixel maximum edge, limited to 8 MB, and processed with `keep_alive: 0` so vision VRAM is released afterward. Text features remain available without this model.
+Tempo discovers completion, tool and vision capabilities through Ollama `/api/show`, without model-name heuristics. A single multimodal model can serve text and images. An explicit missing model pin never silently falls back. JPEG, PNG, and WebP inputs are resized to a 1280-pixel maximum edge, limited to 8 MB, and processed with a ten-minute keep-alive so switching between local apps avoids immediate model reloads. Text features remain available without this model.
 
 ## Request flow
 
@@ -128,9 +132,9 @@ All URLs are loopback-only in offline mode. Defaults live in [.env.example](.env
 | Variable | Default | Purpose |
 |---|---|---|
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Local Ollama API. Non-loopback hosts are rejected. |
-| `OLLAMA_TEXT_MODEL` | `qwen3:4b-instruct` | Structured text and tool-proposal model. |
-| `OLLAMA_VISION_MODEL` | `qwen3-vl:2b-instruct-q4_K_M` | Optional image extraction model. |
-| `OLLAMA_CONTEXT_LENGTH` | `8192` | Local context window. |
+| `OLLAMA_TEXT_MODEL` | blank / auto-discovery | Optional exact text-model pin. |
+| `OLLAMA_VISION_MODEL` | blank / auto-discovery | Optional image-model pin; otherwise reuse text model if vision-capable. |
+| `OLLAMA_CONTEXT_LENGTH` | `4096` | Initial local context window; measure before increasing. |
 | `OLLAMA_TIMEOUT_MS` | `120000` | Per-request timeout. |
 | `TEMPO_TIMEZONE` | `UTC` | Deterministic date interpretation timezone. |
 | `TEMPO_WORKDAY_START_HOUR` | `9` | Earliest hour a daily plan may begin; current local time still takes precedence. |

@@ -1,5 +1,10 @@
 # Tempo exploration and test guide
 
+For the current owner session, start with [the short owner walkthrough](docs/OWNER_WALKTHROUGH.md).
+It separates available model-free behavior from deferred AI checks and the
+approved but unimplemented task-confirmation preview. Do not reinstall or pull
+models just to follow that walkthrough.
+
 This guide covers the behavior implemented so far. Run the automated suite first, then use the manual scenarios to understand how the Node policy layer, Ollama provider, Python tools, and UI fit together.
 
 ## 1. Automated verification
@@ -297,3 +302,30 @@ Expected result: no matches.
 - The Python service is required for verified relative dates and feasible schedules.
 - Snapback interoperability is design-only future work and has no active runtime surface.
 - PDF, OCR, local Whisper, web research, citations, semantic memory, calendar connectors, and external-action UI are future roadmap work.
+
+
+## Extraction warning regression checkpoint — 3 November 2026
+
+`src/test/ParseWarnings.test.tsx` sends synthetic text/image parse responses with
+multiple warnings through the real App handlers. All nonblank string warnings
+must appear together, preserving their order and line breaks; malformed values
+must not become object text. `src/test/ToastContext.test.tsx` creates two
+notifications at the same timestamp and closes one; the other must remain.
+
+```bash
+npm test -- src/test/ParseWarnings.test.tsx src/test/ToastContext.test.tsx
+npm test
+npm run lint
+npm run build
+```
+
+Focused result: **4 passed**, TypeScript check and production build passed.
+Full suite: **56 passed across 18 files in 44.07 s**. This does not qualify live Ollama extraction: model provisioning
+remains deferred. Brain-dump tasks still insert immediately; a confirmation/
+clarification redesign needs the owner's repo-specific scope and retention answer.
+
+A clean `npm ci` initially failed because optional platform records were missing
+from the tracked lockfile. The repair adds 98 missing records and preserves every
+existing package entry/version and the package manifest. `npm ci` then installed
+341 packages successfully. Use the project `node_modules`; no extra app runtime
+or browser was installed. The disposable installation cache is separate in `/tmp`.
