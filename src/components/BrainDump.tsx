@@ -9,7 +9,7 @@ interface BrainDumpProps {
   visionModel?: string;
 }
 
-export function BrainDump({ onSubmit, onImageSubmit, visionAvailable = false, visionModel }: BrainDumpProps) {
+export function BrainDump({ onSubmit, onImageSubmit, visionAvailable = false }: BrainDumpProps) {
   const { addToast } = useToast();
   const [text, setText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -64,7 +64,7 @@ export function BrainDump({ onSubmit, onImageSubmit, visionAvailable = false, vi
     if (!file || !onImageSubmit) return;
 
     if (!visionAvailable) {
-      addToast(`Image extraction is unavailable. Install ${visionModel || 'the configured Ollama vision model'}.`, 'error');
+      addToast('Image extraction needs an installed model with image support.', 'error');
       return;
     }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -147,7 +147,7 @@ export function BrainDump({ onSubmit, onImageSubmit, visionAvailable = false, vi
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isSubmitting || !visionAvailable}
                 className="p-2 rounded-xl text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors disabled:opacity-50"
-                title={visionAvailable ? 'Upload image' : 'Install the configured vision model to upload images'}
+                title={visionAvailable ? 'Upload image' : 'Select a model with image support to upload images'}
               >
                 <ImagePlus className="w-5 h-5" />
               </button>

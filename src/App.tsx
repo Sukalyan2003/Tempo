@@ -201,7 +201,10 @@ export default function App() {
       const data = await response.json();
       if (response.ok && data.result) {
         setTasks((prev) => [...prev, ...data.result.map((t: any) => ({ ...t, id: crypto.randomUUID(), createdAt: new Date().toISOString(), lastTouched: new Date().toISOString() }))]);
-        if (Array.isArray(data.warnings) && data.warnings.length > 0) addToast(data.warnings[0], 'info');
+        const warnings = Array.isArray(data.warnings)
+          ? data.warnings.filter((warning: unknown): warning is string => typeof warning === 'string' && warning.trim().length > 0)
+          : [];
+        if (warnings.length > 0) addToast(warnings.join('\n'), 'info');
         
         if (data.citations && data.citations.length > 0) {
           addToast(`Grounded sources: ${data.citations[0]}`, 'success');
@@ -230,7 +233,10 @@ export default function App() {
       if (response.ok && data.result) {
         setTasks((prev) => [...prev, ...data.result.map((t: any) => ({ ...t, id: crypto.randomUUID(), createdAt: new Date().toISOString(), lastTouched: new Date().toISOString() }))]);
         addToast('Tasks extracted successfully', 'success');
-        if (Array.isArray(data.warnings) && data.warnings.length > 0) addToast(data.warnings[0], 'info');
+        const warnings = Array.isArray(data.warnings)
+          ? data.warnings.filter((warning: unknown): warning is string => typeof warning === 'string' && warning.trim().length > 0)
+          : [];
+        if (warnings.length > 0) addToast(warnings.join('\n'), 'info');
         if (data.citations && data.citations.length > 0) {
           addToast(`Grounded sources: ${data.citations[0]}`, 'success');
         }
@@ -384,7 +390,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 font-sans selection:bg-indigo-100 selection:text-indigo-900 pb-24">
-      <header className="px-6 py-8 md:py-12 max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="px-6 py-6 md:py-8 max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-2">
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-200">
@@ -394,16 +400,18 @@ export default function App() {
           </div>
           <p className="text-gray-500 font-medium">Your proactive priority assistant.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+        <DailyBrief tasks={tasks} />
         <button onClick={() => { setShowCapabilities(true); refreshAiStatus(); }} className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
           <span className={`w-2 h-2 rounded-full ${aiStatus?.text ? 'bg-emerald-500' : aiStatus ? 'bg-red-500' : 'bg-amber-400'}`} />
           <Cpu className="w-4 h-4" />
           {aiStatus?.text ? aiStatus.model : 'Local capabilities'}
         </button>
+        </div>
       </header>
 
-      <DailyBrief tasks={tasks} />
-      <main className="max-w-4xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
-        <div className="space-y-12">
+      <main className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+        <div className="min-w-0 space-y-6">
           <section className="space-y-6">
             <AgentChat tasks={tasks} onExecuteAgentActions={handleAgentActions} onPlanDay={() => { document.querySelector<HTMLButtonElement>('#plan-day-btn')?.click(); }} />
             <BrainDump onSubmit={handleBrainDumpSubmit} onImageSubmit={handleImageSubmit} visionAvailable={Boolean(aiStatus?.vision)} visionModel={aiStatus?.visionModel} />

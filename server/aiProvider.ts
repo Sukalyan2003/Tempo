@@ -134,10 +134,11 @@ function validateSchedule(value: unknown, expected: ScheduledBlock[]): Scheduled
 
 export class OllamaAiProvider implements AiProvider {
   private baseUrl = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434";
-  private model = process.env.OLLAMA_TEXT_MODEL || "qwen3:4b-instruct";
-  private visionModel = process.env.OLLAMA_VISION_MODEL || "qwen3-vl:2b-instruct-q4_K_M";
+  private model = process.env.OLLAMA_TEXT_MODEL?.trim() || "";
+  private visionModel = process.env.OLLAMA_VISION_MODEL?.trim() || "";
   private timeout = Number(process.env.OLLAMA_TIMEOUT_MS || 120_000);
-  private contextLength = Number(process.env.OLLAMA_CONTEXT_LENGTH || 8192);
+  private keepAlive = process.env.OLLAMA_KEEP_ALIVE || "10m";
+  private contextLength = Number(process.env.OLLAMA_CONTEXT_LENGTH || 4096);
   private inferenceQueue = new InferenceQueue();
   private lastInference?: InferenceDiagnostic;
 
@@ -183,12 +184,28 @@ export class OllamaAiProvider implements AiProvider {
   async status(): Promise<AiStatus> {
     try {
       const models = await this.installed();
-      const hasText = models.has(this.model);
-      const hasVision = models.has(this.visionModel);
-      return { state: hasText ? (hasVision ? "available" : "degraded") : "unavailable", provider: "ollama", model: this.model, modelDigest: models.get(this.model), visionModel: this.visionModel, ollama: true, text: hasText, vision: hasVision, tools: hasText, queue: this.inferenceQueue.state(), promptVersion: PROMPT_VERSION, lastInference: this.lastInference, detail: hasText ? (hasVision ? "Text and optional vision are ready." : `Text is ready. Install ${this.visionModel} to extract images.`) : `Install the configured text model: ${this.model}` };
+      const capabilities = new Map<string, string[]>();
+      for (const name of models.keys()) {
+        const info = await this.request("/api/show", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: name }) });
+        capabilities.set(name, Array.isArray(info.capabilities) ? info.capabilities : []);
+      }
+      const supports = (name: string, capability: string) => capabilities.get(name)?.includes(capability) === true;
+      const model = this.model || [...models.keys()].sort().find(name => supports(name, "completion")) || "";
+      const visionModel = this.visionModel || (supports(model, "vision") ? model : [...models.keys()].sort().find(name => supports(name, "vision") && supports(name, "completion")) || "");
+      const hasText = supports(model, "completion");
+      const hasVision = supports(visionModel, "vision") && supports(visionModel, "completion");
+      return { state: hasText ? (hasVision ? "available" : "degraded") : "unavailable", provider: "ollama", model, modelDigest: models.get(model), visionModel, ollama: true, text: hasText, vision: hasVision, tools: hasText && supports(model, "tools"), queue: this.inferenceQueue.state(), promptVersion: PROMPT_VERSION, lastInference: this.lastInference, detail: hasText ? (hasVision ? "Text and optional vision are ready." : "Text is ready. Select an installed model with image support to enable image extraction.") : "No compatible text model is available. Install a chat model in Ollama, or select an installed model in the local configuration." };
     } catch (error) {
       return { state: "unavailable", provider: "ollama", model: this.model, visionModel: this.visionModel, ollama: false, text: false, vision: false, tools: false, queue: this.inferenceQueue.state(), promptVersion: PROMPT_VERSION, lastInference: this.lastInference, detail: (error as Error).message };
     }
+  }
+
+  private async textModel(requireTools = false): Promise<string> {
+    const status = await this.status();
+    if (!status.ollama) throw new AiProviderError("OLLAMA_UNAVAILABLE", status.detail || "Start the local model service.");
+    if (!status.text) throw new AiProviderError("MODEL_MISSING", status.detail!);
+    if (requireTools && !status.tools) throw new AiProviderError("CAPABILITY_UNAVAILABLE", "Select an installed chat model with tool support to use task commands.");
+    return status.model;
   }
 
   private async inference(model: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<any> {
@@ -197,7 +214,7 @@ export class OllamaAiProvider implements AiProvider {
     try {
       const body = await this.inferenceQueue.run(async () => {
         const installed = await this.installed();
-        if (!installed.has(model)) throw new AiProviderError("MODEL_MISSING", `Ollama model '${model}' is not installed.`);
+        if (!installed.has(model)) throw new AiProviderError("MODEL_MISSING", "The selected model is unavailable. Install a compatible model or select an installed one in the local configuration.");
         digest = installed.get(model);
         return this.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, signal);
       }, signal);
@@ -214,8 +231,9 @@ export class OllamaAiProvider implements AiProvider {
     console.info(JSON.stringify({ event: "tempo.inference", ...this.lastInference }));
   }
 
-  private async chat(prompt: string, format?: object, model = this.model, images?: string[], signal?: AbortSignal): Promise<any> {
-    const body = await this.inference(model, { model, stream: false, format, keep_alive: model === this.visionModel ? 0 : "5m", options: { num_ctx: this.contextLength, temperature: 0.2 }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt, ...(images ? { images } : {}) }] }, signal);
+  private async chat(prompt: string, format?: object, model?: string, images?: string[], signal?: AbortSignal): Promise<any> {
+    model = model || await this.textModel();
+    const body = await this.inference(model, { model, stream: false, format, think: false, keep_alive: this.keepAlive, options: { num_ctx: this.contextLength, temperature: 0.2 }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt, ...(images ? { images } : {}) }] }, signal);
     if (typeof body?.message?.content !== "string") throw new AiProviderError("INVALID_OUTPUT", "Ollama returned no message content.", 502);
     return body.message.content;
   }
@@ -245,8 +263,8 @@ export class OllamaAiProvider implements AiProvider {
     if (!["image/jpeg", "image/png", "image/webp"].includes(input.mimeType)) throw new AiProviderError("INVALID_INPUT", "Only JPEG, PNG, and WebP images are supported. PDFs require the document capability pack.", 415);
     if (typeof input.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(input.data) || Buffer.byteLength(input.data, "base64") > 8 * 1024 * 1024) throw new AiProviderError("INVALID_INPUT", "Image payload is malformed or exceeds 8 MB.", 413);
     const status = await this.status();
-    if (!status.vision) throw new AiProviderError("CAPABILITY_UNAVAILABLE", `Image extraction is unavailable. Install ${this.visionModel}; text features still work.`);
-    return this.structured(`Current time: ${new Date().toISOString()}\n${context || "Extract actionable tasks from this image."}`, taskSchema, validateTasks, this.visionModel, [input.data], signal);
+    if (!status.vision) throw new AiProviderError("CAPABILITY_UNAVAILABLE", "Image extraction needs an installed model with image support. Text features remain available with a compatible chat model.");
+    return this.structured(`Current time: ${new Date().toISOString()}\n${context || "Extract actionable tasks from this image."}`, taskSchema, validateTasks, status.visionModel, [input.data], signal);
   }
   async createDraft(input: DraftRequest, signal?: AbortSignal): Promise<string> {
     return this.chat(`Task: ${text(input.task, "task")}\nRequested action: ${text(input.action, "action")}\nCreate the useful first artifact. Return readable Markdown only, never JSON. Do not add or change task metadata such as priority, deadline, due date, or status. Do not invent current facts, links, or citations.`, undefined, undefined, undefined, signal);
@@ -277,6 +295,7 @@ export class OllamaAiProvider implements AiProvider {
       { type: "function", function: { name: "planDay", description: "Open the day planner", parameters: { type: "object", properties: {} } } },
       { type: "function", function: { name: "answer", description: "Answer or ask for clarification", parameters: { type: "object", properties: { message: { type: "string" } }, required: ["message"] } } }
     ];
+    const model = await this.textModel(true);
     const ids = new Set(input.tasks.map((task) => task.id));
     const allowed = new Set(tools.map((tool) => tool.function.name));
     const timezone = typeof input.timezone === "string" && input.timezone.length <= 100 ? input.timezone : "UTC";
@@ -285,7 +304,7 @@ export class OllamaAiProvider implements AiProvider {
     let lastError: AiProviderError | undefined;
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const body = await this.inference(this.model, { model: this.model, stream: false, keep_alive: "5m", options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. For a requested mutation, emit the appropriate mutation tool now; do not ask whether to proceed because Tempo's UI provides the approval step. Mutations are proposals and will require user approval. If an answer accompanies a mutation, clearly say that the change is proposed and has not happened yet. When one request changes the same deadline for multiple existing tasks, use rescheduleTasks. Never create a summary or meta-task instead of updating the referenced existing tasks unless the user explicitly asks for a new task.` }, { role: "user", content: `${basePrompt}${correction}` }] }, signal);
+      const body = await this.inference(model, { model, stream: false, think: false, keep_alive: this.keepAlive, options: { num_ctx: this.contextLength, temperature: 0.1 }, tools, messages: [{ role: "system", content: `${SYSTEM}\nUse at most three relevant tools. For a requested mutation, emit the appropriate mutation tool now; do not ask whether to proceed because Tempo's UI provides the approval step. Mutations are proposals and will require user approval. If an answer accompanies a mutation, clearly say that the change is proposed and has not happened yet. When one request changes the same deadline for multiple existing tasks, use rescheduleTasks. Never create a summary or meta-task instead of updating the referenced existing tasks unless the user explicitly asks for a new task.` }, { role: "user", content: `${basePrompt}${correction}` }] }, signal);
       const rawCalls = body?.message?.tool_calls || (body?.message?.content ? [{ function: { name: "answer", arguments: { message: body.message.content } } }] : []);
       try {
         if (!Array.isArray(rawCalls) || rawCalls.length > 3) throw new AiProviderError("INVALID_OUTPUT", "The model returned more than three tool calls.", 502);

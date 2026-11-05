@@ -66,7 +66,7 @@ export function DailyBrief({ tasks }: DailyBriefProps) {
 
   return (
     <>
-      <div className="flex justify-end mb-6">
+      <div className="flex shrink-0">
         <button
           type="button"
           onClick={() => generateBrief(false)}

@@ -6,8 +6,18 @@ function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
+function mockOllama(implementation: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    if (String(input).endsWith('/api/show')) {
+      const model = JSON.parse(String(init?.body)).model;
+      return jsonResponse({ capabilities: model.includes('vl:') ? ['completion', 'vision'] : ['completion', 'tools'] });
+    }
+    return implementation(input, init);
+  });
+}
+
 describe('OllamaAiProvider validation', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
   it('distinguishes a missing configured model', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ models: [] }));
@@ -16,18 +26,18 @@ describe('OllamaAiProvider validation', () => {
   });
 
   it('rejects malformed structured model output', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+    mockOllama(async (input) => String(input).endsWith('/api/tags')
       ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
       : jsonResponse({ message: { content: '{bad json' } }));
     const provider = new OllamaAiProvider();
     await expect(provider.parseTasks('Pay the bill')).rejects.toEqual(expect.objectContaining<Partial<AiProviderError>>({ code: 'INVALID_OUTPUT' }));
-    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/api/chat'))).toHaveLength(3);
   });
 
   it('retries a rejected structured response and accepts a corrected result', async () => {
     const valid = [{ title: 'Pay bill', priority: 'High', urgency: 8, subtasks: [] }];
     let chats = 0;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    mockOllama(async (input) => {
       if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
       chats += 1;
       return jsonResponse({ message: { content: chats === 1 ? '{bad json' : JSON.stringify(valid) } });
@@ -39,7 +49,7 @@ describe('OllamaAiProvider validation', () => {
 
   it('normalizes empty optional date fields from small local models', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+    mockOllama(async (input) => String(input).endsWith('/api/tags')
       ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
       : jsonResponse({ message: { content: JSON.stringify([{ title: 'Pay bill', priority: 'High', urgency: 8, deadline: '', dueDate: '', subtasks: [] }]) } }));
     const provider = new OllamaAiProvider();
@@ -47,18 +57,18 @@ describe('OllamaAiProvider validation', () => {
   });
 
   it('rejects agent calls that reference unknown task IDs', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+    mockOllama(async (input) => String(input).endsWith('/api/tags')
       ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
       : jsonResponse({ message: { content: '', tool_calls: [{ function: { name: 'completeTask', arguments: { taskId: 'unknown' } } }] } }));
     const provider = new OllamaAiProvider();
     await expect(provider.resolveAgentActions({ message: 'Complete it', tasks: [{ id: 'known', title: 'Known' }] })).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
-    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/api/chat'))).toHaveLength(3);
   });
 
   it('retries too many agent calls and accepts a corrected response', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const chatBodies: any[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    mockOllama(async (input, init) => {
       if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
       chatBodies.push(JSON.parse(String(init?.body)));
       const calls = chatBodies.length === 1
@@ -78,7 +88,7 @@ describe('OllamaAiProvider validation', () => {
   it('tells the model not to claim proposed mutations already happened', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     let chatBody: any;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    mockOllama(async (input, init) => {
       if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
       chatBody = JSON.parse(String(init?.body));
       return jsonResponse({ message: { content: 'No mutation needed.' } });
@@ -96,7 +106,7 @@ describe('OllamaAiProvider validation', () => {
 
   it('accepts one validated bulk reschedule for multiple existing tasks', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+    mockOllama(async (input) => String(input).endsWith('/api/tags')
       ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] })
       : jsonResponse({ message: { content: '', tool_calls: [{ function: { name: 'rescheduleTasks', arguments: { taskIds: ['1', '2', '3'], deadline: 'before 6:30 PM' } } }] } }));
 
@@ -110,7 +120,7 @@ describe('OllamaAiProvider validation', () => {
 
   it('reports model identity and privacy-safe inference diagnostics', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/api/tags')
+    mockOllama(async (input) => String(input).endsWith('/api/tags')
       ? jsonResponse({ models: [{ name: 'qwen3:4b-instruct', digest: 'sha256:test' }] })
       : jsonResponse({ message: { content: 'draft result' } }));
     const provider = new OllamaAiProvider();
@@ -123,7 +133,7 @@ describe('OllamaAiProvider validation', () => {
   it('requests readable draft content without task metadata', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     let chatBody: any;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    mockOllama(async (input, init) => {
       if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
       chatBody = JSON.parse(String(init?.body));
       return jsonResponse({ message: { content: '## Draft' } });
@@ -136,17 +146,43 @@ describe('OllamaAiProvider validation', () => {
     expect(chatBody.messages[1].content).toContain('Do not add or change task metadata');
   });
 
-  it('sends vision inputs locally and unloads the vision model after use', async () => {
+  it('discovers any completion model and ignores embeddings regardless of model names', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'a-embed', digest: 'embed' }, { name: 'my-chat', digest: 'chat' }] });
+      const name = JSON.parse(String(init?.body)).model;
+      return jsonResponse({ capabilities: name === 'a-embed' ? ['embedding'] : ['completion', 'vision', 'tools'] });
+    });
+    await expect(new OllamaAiProvider().status()).resolves.toMatchObject({ model: 'my-chat', visionModel: 'my-chat', modelDigest: 'chat', text: true, vision: true, tools: true });
+  });
+
+  it('does not silently replace a missing explicitly pinned model', async () => {
+    vi.stubEnv('OLLAMA_TEXT_MODEL', 'missing-pin');
+    mockOllama(async () => jsonResponse({ models: [{ name: 'other-chat' }] }));
+    const status = await new OllamaAiProvider().status();
+    expect(status.text).toBe(false);
+    expect(status.detail).toContain('Install a chat model');
+    expect(status.detail).not.toContain('missing-pin');
+  });
+
+  it('keeps text usable when tool or image support is absent', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => String(input).endsWith('/api/tags')
+      ? jsonResponse({ models: [{ name: 'plain-chat' }] }) : jsonResponse({ capabilities: ['completion'] }));
+    const provider = new OllamaAiProvider();
+    await expect(provider.status()).resolves.toMatchObject({ text: true, vision: false, tools: false });
+    await expect(provider.resolveAgentActions({ message: 'Help', tasks: [] })).rejects.toMatchObject({ code: 'CAPABILITY_UNAVAILABLE' });
+  });
+
+  it('sends vision inputs locally and keeps the shared model warm', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const chatBodies: any[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    mockOllama(async (input, init) => {
       if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }, { name: 'qwen3-vl:2b-instruct-q4_K_M' }] });
       chatBodies.push(JSON.parse(String(init?.body)));
       return jsonResponse({ message: { content: JSON.stringify([{ title: 'Read note', priority: 'Medium', urgency: 5, subtasks: [] }]) } });
     });
     const provider = new OllamaAiProvider();
     await provider.parseImage({ data: 'aGVsbG8=', mimeType: 'image/png' });
-    expect(chatBodies[0]).toMatchObject({ model: 'qwen3-vl:2b-instruct-q4_K_M', keep_alive: 0 });
+    expect(chatBodies[0]).toMatchObject({ model: 'qwen3-vl:2b-instruct-q4_K_M', keep_alive: "10m" });
     expect(chatBodies[0].messages[1].images).toEqual(['aGVsbG8=']);
   });
 });

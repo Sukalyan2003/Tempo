@@ -17,7 +17,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = (message: string, type: 'error' | 'success' | 'info' = 'info') => {
-    const id = Date.now().toString();
+    const id = crypto.randomUUID();
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
@@ -34,7 +34,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             t.type === 'success' ? 'bg-green-50 border-green-200 text-green-900' :
             'bg-white border-gray-200 text-gray-900'
           }`}>
-            <span className="flex-1 text-sm font-medium leading-relaxed">{t.message}</span>
+            <span className="flex-1 text-sm font-medium leading-relaxed whitespace-pre-line break-words">{t.message}</span>
             <button onClick={() => setToasts(ts => ts.filter(x => x.id !== t.id))} title="Close toast" aria-label="Close toast" className="shrink-0 p-1 rounded-full hover:bg-black/5 transition">
               <X className="w-4 h-4 opacity-50" />
             </button>
