@@ -34,6 +34,10 @@ freeze ends, pick at most two items, from real use first and from "Next" second.
 
 ## Next: candidates once the freeze ends (ranked)
 
+Real-use friction so far: asking the chat for a fixed or recurring commitment ("a fixed commitment at noon every
+day") creates a task instead; fixed commitments can only be set in the planner panel, one day at a time. Overdue
+tasks are described as "past" in answers instead of being flagged.
+
 1. **Many tasks from one paste, with nesting.** One paragraph becomes N drafts in the existing review
    step, keeping parent/child structure (as Todoist Ramble does from speech).
 2. **Day plan as a preview.** The scheduler proposes time blocks for the day; the user accepts all or
