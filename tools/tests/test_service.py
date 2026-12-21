@@ -43,6 +43,36 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(result["iso"], "2026-08-02T18:30:00-04:00")
         self.assertEqual(result["confidence"], 0.95)
 
+    def test_combines_a_clock_time_with_its_day_and_part_of_day(self):
+        now = "2026-12-21T22:40:00+05:30"  # Monday night
+        resolve = lambda phrase: service.resolve_datetime({"phrase": phrase, "now": now, "timezone": "Asia/Kolkata"})
+        self.assertEqual(resolve("tomorrow morning after 10:30")["iso"], "2026-12-22T10:30:00+05:30")
+        self.assertEqual(resolve("wednesday evening at 7:15")["iso"], "2026-12-23T19:15:00+05:30")
+        self.assertEqual(resolve("friday 5pm")["iso"], "2026-12-25T17:00:00+05:30")
+        self.assertEqual(resolve("tomorrow at 14:00")["iso"], "2026-12-22T14:00:00+05:30")
+        self.assertEqual(resolve("next monday 9am")["iso"], "2026-12-28T09:00:00+05:30")
+        self.assertEqual(resolve("tomorrow 5:30")["iso"], "2026-12-22T17:30:00+05:30")
+        self.assertEqual(resolve("tomorrow 5:30")["confidence"], 0.7)
+        with self.assertRaises(service.ToolFailure):
+            resolve("at 10:30")  # already passed today
+        with self.assertRaises(service.ToolFailure):
+            resolve("in two weeks at 10:30")
+        with self.assertRaises(service.ToolFailure):
+            resolve("tomorrow 13pm")
+
+    def test_resolves_calendar_dates_and_noon(self):
+        now = "2026-12-21T22:40:00+05:30"
+        resolve = lambda phrase: service.resolve_datetime({"phrase": phrase, "now": now, "timezone": "Asia/Kolkata"})["iso"]
+        for phrase in ("27th this week", "the 27th", "dec 27", "27 december", "27th of dec"):
+            self.assertEqual(resolve(phrase), "2026-12-27T17:00:00+05:30", phrase)
+        self.assertEqual(resolve("on the 27th at 3pm"), "2026-12-27T15:00:00+05:30")
+        self.assertEqual(resolve("the 2nd"), "2027-01-02T17:00:00+05:30")
+        self.assertEqual(resolve("tomorrow at noon"), "2026-12-22T12:00:00+05:30")
+        with self.assertRaises(service.ToolFailure):
+            resolve("noon")  # already passed today
+        with self.assertRaises(service.ToolFailure):
+            resolve("27")
+
     def test_schedule_does_not_overfill_day(self):
         result = service.build_schedule({"startHour": 9, "endHour": 10, "breakMinutes": 10, "tasks": [
             {"id": "urgent", "title": "Urgent", "urgency": 10, "estimatedMinutes": 40},

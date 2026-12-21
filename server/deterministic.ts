@@ -79,7 +79,9 @@ function timeMinutes(value: unknown): number | undefined {
   return hour * 60 + minute;
 }
 
-const relativeDeadlinePattern = /\b(?:(?:today|tomorrow|this)\s+(?:morning|afternoon|evening|night)|today|tonight|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:morning|afternoon|evening))?|(?:in|within)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(?:day|week|month|year)s?|(?:later\s+)?(?:this|next)\s+(?:week|month|year))\b/i;
+const relativeDeadlinePattern = /\b(?:(?:today|tomorrow|this)\s+(?:morning|afternoon|evening|night)|today|tonight|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:morning|afternoon|evening))?|(?:in|within)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(?:day|week|month|year)s?|(?:later\s+)?(?:this|next)\s+(?:week|month|year)|(?<=\b(?:on|the|by|to|until|before|for)\s)\d{1,2}(?:st|nd|rd|th)(?!\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))|\d{1,2}(?:st|nd|rd|th)\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)|\d{1,2}\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?)\b/i;
+// A clock time needs minutes or am/pm, so "2 groups" never reads as a time. Mirrors the date tool.
+const clockTimePattern = /(?:\b(?:at|by|before|after|around|from)\s+)?\b(?:\d{1,2}(?::\d{2}\s*(?:am|pm)?|\s*(?:am|pm))(?![\w:])|(?:noon|midday|midnight)\b)/i;
 const titleStopWords = new Set(["the", "and", "for", "with", "next", "this", "today", "tomorrow"]);
 
 function sourceDeadline(title: string, sourceInput?: string): string | undefined {
@@ -87,7 +89,7 @@ function sourceDeadline(title: string, sourceInput?: string): string | undefined
   const titleTokens = new Set((title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((token) => token.length > 2 && !titleStopWords.has(token)));
   // Split into clauses, not sentences: "pay the bill by Friday, finish the report for
   // Monday morning" holds two deadlines, and each belongs to the clause that names its task.
-  const candidates = sourceInput.split(/(?:[.!?;,]\s*|\n+|\s+(?:and|then)\s+)/i).filter((sentence) => relativeDeadlinePattern.test(sentence));
+  const candidates = sourceInput.split(/(?:[.!?;,]\s*|\n+|\s+(?:and|then)\s+)/i).filter((sentence) => relativeDeadlinePattern.test(sentence) || clockTimePattern.test(sentence));
   if (candidates.length === 0) return undefined;
   const best = candidates.map((sentence) => {
     const sentenceTokens = new Set(sentence.toLowerCase().match(/[a-z0-9]+/g) || []);
@@ -95,7 +97,9 @@ function sourceDeadline(title: string, sourceInput?: string): string | undefined
     return { sentence, score };
   }).sort((left, right) => right.score - left.score)[0];
   if (best.score === 0 && candidates.length > 1) return undefined;
-  return best.sentence.match(relativeDeadlinePattern)?.[0];
+  // Keep a clock time from the same clause: "tomorrow morning after 10:30" is not 9:00.
+  const phrase = [best.sentence.match(relativeDeadlinePattern)?.[0], best.sentence.match(clockTimePattern)?.[0]].filter(Boolean).join(' ');
+  return phrase || undefined;
 }
 
 function withoutTrailingDeadline(task: ParsedTask, phrase: string | undefined): ParsedTask {
@@ -117,6 +121,14 @@ export async function reconcileTaskDeadlines(
     const originalPhrase = sourceDeadline(task.title, sourceInput);
     const phrase = originalPhrase || task.deadline?.trim();
     const normalizedTask = withoutTrailingDeadline({ ...task, ...(originalPhrase ? { deadline: originalPhrase } : {}) }, originalPhrase);
+    // With the user's text available, a date is kept only when that text names it: a date the
+    // model wrote on its own (for example "noon" turned into 12:00 UTC) is dropped, not trusted.
+    const modelWritten = sourceInput !== undefined && !originalPhrase && (!phrase || isAbsoluteDate(phrase)) && !(phrase && sourceInput.includes(phrase.slice(0, 10)));
+    if (modelWritten) {
+      const { dueDate: invented, ...withoutInvented } = normalizedTask;
+      if (invented || phrase) warnings.push(`'${normalizedTask.title}' got a date your note does not say. It was left empty; set it yourself if needed.`);
+      return phrase ? { ...withoutInvented, deadline: undefined } : withoutInvented;
+    }
     if (!phrase) return normalizedTask;
     if (isAbsoluteDate(phrase)) return { ...normalizedTask, dueDate: phrase };
     try {

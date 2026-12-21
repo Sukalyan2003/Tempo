@@ -55,6 +55,90 @@ def zone(name: str) -> ZoneInfo:
         raise
 
 
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+# A clock time needs minutes or am/pm, so "2 groups" or "in two weeks" never reads as a time.
+CLOCK_TIME = re.compile(r"(?:\b(?:at|by|before|after|around|from)\s+)?\b(\d{1,2})(?::(\d{2})\s*(am|pm)?|\s*(am|pm))(?![\w:])")
+CLOCK_DAY = re.compile(r"(?:(today|tomorrow|this|tonight)|(?:next\s+)?(" + "|".join(WEEKDAYS) + r"))?\s*(morning|afternoon|evening|night)?")
+
+
+MONTHS = {name: index + 1 for index, names in enumerate((
+    ("jan", "january"), ("feb", "february"), ("mar", "march"), ("apr", "april"), ("may",), ("jun", "june"),
+    ("jul", "july"), ("aug", "august"), ("sep", "sept", "september"), ("oct", "october"), ("nov", "november"), ("dec", "december"),
+)) for name in names}
+_MONTH = "(" + "|".join(sorted(MONTHS, key=len, reverse=True)) + ")"
+# "27th", "the 27th", "27 december", "27th of dec", "december 27", "dec 27th"; "this week/month" is ignored.
+CALENDAR_DATE = re.compile(
+    r"(?:on\s+)?(?:the\s+)?(?:(\d{1,2})(?:(st|nd|rd|th)(?:\s+(?:of\s+)?" + _MONTH + r")?|\s+(?:of\s+)?" + _MONTH + r")"
+    r"|" + _MONTH + r"\s+(\d{1,2})(?:st|nd|rd|th)?)(?:\s+this\s+(?:week|month))?")
+
+
+def _calendar_day(text: str, now: datetime) -> datetime | None:
+    """Midnight of the next date matching a day of the month (and month, when given)."""
+    match = CALENDAR_DATE.fullmatch(text)
+    if not match:
+        return None
+    day = int(match.group(1) or match.group(6))
+    month_name = match.group(3) or match.group(4) or match.group(5)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    candidates = []
+    for offset in range(0, 13):
+        year, month = start.year + (start.month - 1 + offset) // 12, (start.month - 1 + offset) % 12 + 1
+        if month_name and month != MONTHS[month_name]:
+            continue
+        try:
+            candidates.append(start.replace(year=year, month=month, day=day))
+        except ValueError:
+            continue
+    future = [candidate for candidate in candidates if candidate >= start]
+    if not future:
+        raise ToolFailure("that date does not exist")
+    return future[0]
+
+
+def _resolve_with_clock(phrase: str, clock: re.Match, now: datetime) -> dict[str, Any]:
+    """A clock time with an optional day: '10:30', 'tomorrow morning after 10:30', 'friday 5pm'."""
+    hour, minute = int(clock.group(1)), int(clock.group(2) or 0)
+    meridiem = clock.group(3) or clock.group(4)
+    rest = re.sub(r"\s+", " ", f"{phrase[:clock.start()]} {phrase[clock.end():]}").strip()
+    rest = re.sub(r"\s*\b(?:at|by|before|after|around|from)$", "", rest).strip()
+    day = CLOCK_DAY.fullmatch(rest)
+    calendar = None if day else _calendar_day(rest, now)
+    if not day and calendar is None:
+        raise ToolFailure("supported: a clock time alone or after today, tonight, tomorrow, [next] weekday or a date such as the 27th, with an optional time of day")
+    relative, weekday, part = (day.group(1), day.group(2), day.group(3)) if day else (None, None, None)
+    if relative == "tonight":
+        part = part or "night"
+    if relative == "this" and not part:
+        raise ToolFailure("say which part of the day, for example this evening")
+    if not 0 <= minute <= 59:
+        raise ToolFailure("clock time is invalid")
+    confidence = 0.95
+    if meridiem:
+        if not 1 <= hour <= 12:
+            raise ToolFailure("clock time is invalid")
+        hour = (hour % 12) + (12 if meridiem == "pm" else 0)
+    elif hour > 23:
+        raise ToolFailure("clock time is invalid")
+    elif part == "morning":
+        hour = hour % 12
+    elif part in ("afternoon", "evening", "night"):
+        hour = hour + 12 if 1 <= hour < 12 else hour
+    elif 1 <= hour <= 6:
+        hour, confidence = hour + 12, 0.7  # "at 5:30" with no am/pm: read as the afternoon
+    else:
+        confidence = 0.8
+    if calendar is not None:
+        days = (calendar.date() - now.date()).days
+    elif weekday:
+        days = (WEEKDAYS.index(weekday) - now.weekday()) % 7 or 7
+    else:
+        days = 1 if relative == "tomorrow" else 0
+    result = (now + timedelta(days=days)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if days == 0 and result <= now:
+        raise ToolFailure("that time has already passed today; specify tomorrow if intended")
+    return {"iso": result.isoformat(), "interpretation": result.strftime("%A %Y-%m-%d %H:%M %Z"), "confidence": confidence}
+
+
 def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
     phrase = str(args.get("phrase", "")).strip().lower()
     if not phrase or len(phrase) > 200:
@@ -68,19 +152,12 @@ def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
         raise ToolFailure("now must include a timezone")
 
     confidence = 1.0
-    clock = re.fullmatch(r"(?:(today|tomorrow)\s+)?(?:(?:at|by|before)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)", phrase)
+    phrase = re.sub(r"\b(?:noon|midday)\b", "12:00 pm", phrase)
+    phrase = re.sub(r"\bmidnight\b", "11:59 pm", phrase)
+    clock = CLOCK_TIME.search(phrase)
     if clock:
-        hour = int(clock.group(2))
-        minute = int(clock.group(3) or 0)
-        if not 1 <= hour <= 12 or not 0 <= minute <= 59:
-            raise ToolFailure("clock time is invalid")
-        hour = (hour % 12) + (12 if clock.group(4) == "pm" else 0)
-        day_offset = 1 if clock.group(1) == "tomorrow" else 0
-        result = (now + timedelta(days=day_offset)).replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if day_offset == 0 and result <= now:
-            raise ToolFailure("that time has already passed today; specify tomorrow if intended")
-        confidence = 0.95
-    elif phrase == "today":
+        return _resolve_with_clock(phrase, clock, now)
+    if phrase == "today":
         result = now.replace(hour=17, minute=0, second=0, microsecond=0)
     elif re.fullmatch(r"(today|tomorrow|this)\s+(morning|afternoon|evening|night)", phrase):
         day, part = phrase.split()
@@ -99,8 +176,11 @@ def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
     else:
         weekdays = {name: index for index, name in enumerate(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))}
         match = re.fullmatch(r"(?:next\s+)?(" + "|".join(weekdays) + r")(?:\s+(morning|afternoon|evening))?", phrase)
+        calendar = None if match else _calendar_day(phrase, now)
+        if calendar is not None:
+            return {"iso": calendar.replace(hour=17).isoformat(), "interpretation": calendar.replace(hour=17).strftime("%A %Y-%m-%d %H:%M %Z"), "confidence": 0.9}
         if not match:
-            raise ToolFailure("supported phrases are a future clock time, today, tonight, tomorrow, and today, tomorrow or [next] weekday with an optional time of day")
+            raise ToolFailure("supported phrases are a future clock time, today, tonight, tomorrow, today, tomorrow or [next] weekday with an optional time of day, and a date such as the 27th or Dec 27")
         days = (weekdays[match.group(1)] - now.weekday()) % 7
         if days == 0:
             days += 7

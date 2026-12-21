@@ -28,6 +28,31 @@ describe('deterministic AI reconciliation', () => {
     expect(execute.mock.calls.map(([call]) => call.arguments.phrase)).toEqual(['Friday', 'Monday morning', 'tonight']);
   });
 
+  it('keeps the clock time said in the same clause as the day (owner note, 21 Dec 2026)', async () => {
+    const execute = vi.fn(async (call: any) => ({ ok: true, data: { iso: '2026-12-22T10:30:00+05:30', interpretation: call.arguments.phrase, confidence: 0.95 } }));
+    const source = "I need to figure out two different plans with my friends, each group going to a different restaurant. Then i also have a meeting with my boss tomorrow morning after 10:30. Then on wednesday evening i need to finally make the hot chocolate with strawberries that i've been procrastinating on.";
+    const drafts = ['Plan two restaurant outings with friends', 'Attend meeting with boss', 'Make hot chocolate with strawberries'].map((title) => ({ ...task, title, deadline: undefined, dueDate: undefined }));
+    const result = await reconcileTaskDeadlines(drafts, '2026-12-21T22:40:00+05:30', 'Asia/Calcutta', source, execute);
+    expect(execute.mock.calls.map(([call]) => call.arguments.phrase)).toEqual(['tomorrow morning after 10:30', 'wednesday evening']);
+    expect(result.tasks[0].deadline).toBeUndefined();
+  });
+
+  it('drops a date the model invented when the note names none (owner note, 21 Dec 2026)', async () => {
+    const execute = vi.fn();
+    const invented = { ...task, title: 'Daily Noon Commitment', deadline: undefined, dueDate: '2026-12-22T12:00:00.000Z' };
+    const result = await reconcileTaskDeadlines([invented], '2026-12-21T22:40:00+05:30', 'Asia/Calcutta', 'Add a fixed committment every day', execute);
+    expect(result.tasks[0]).not.toHaveProperty('dueDate');
+    expect(result.warnings[0]).toContain('date your note does not say');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('reads noon and calendar dates from the note', async () => {
+    const execute = vi.fn(async (call: any) => ({ ok: true, data: { iso: '2026-12-27T12:00:00+05:30', interpretation: call.arguments.phrase, confidence: 0.95 } }));
+    const drafts = ['Lunch with Asha', 'Pay rent', 'Book tickets'].map((title) => ({ ...task, title, deadline: undefined, dueDate: undefined }));
+    await reconcileTaskDeadlines(drafts, '2026-12-21T22:40:00+05:30', 'Asia/Calcutta', 'Lunch with Asha tomorrow at noon, pay rent by the 1st, book tickets for my 2nd trip.', execute);
+    expect(execute.mock.calls.map(([call]) => call.arguments.phrase)).toEqual(['tomorrow at noon', '1st']);
+  });
+
   it('does not guess a deadline for a task whose clause has none', async () => {
     const execute = vi.fn(async () => ({ ok: true, data: { iso: '2026-11-20T17:00:00+00:00', interpretation: 'x', confidence: 0.9 } }));
     const drafts = ['Pay rent', 'Call the plumber', 'Water the plants'].map((title) => ({ ...task, title, deadline: undefined, dueDate: undefined }));
