@@ -173,4 +173,4 @@ The current product exposes automatic local-compute helpers. File tools remain l
 | `GET /api/tools/capabilities` | Registered optional tool status. |
 | `POST /api/tools/execute` | Node-governed registered tool execution. |
 
-All active server routes bind to `127.0.0.1`. Snapback endpoints are not active; their future design is isolated in [FUTURE_SNAPBACK.md](FUTURE_SNAPBACK.md).
+All active server routes bind to `127.0.0.1`. Snapback endpoints are not active; the planned design is summarised in [ROADMAP.md](../ROADMAP.md).

@@ -188,7 +188,7 @@ The delivered artifact contains the compiled frontend/server bundle, locked Node
 | Multi-device synchronization | Not implemented; strict loopback remains the default. Data lives in one browser profile; the JSON backup is the only copy outside it |
 | Snapback interoperability | Design-only future work; no active runtime surface |
 
-The complete implementation roadmap is tracked in [ROADMAP.md](ROADMAP.md). Snapback's deferred design and historical prototype recovery instructions are isolated in [docs/FUTURE_SNAPBACK.md](docs/FUTURE_SNAPBACK.md).
+Everything still planned, including the deferred Snapback integration, is in [ROADMAP.md](ROADMAP.md).
 
 This project is source-available for inspection but is not open source. See [LICENSE](LICENSE); all rights are reserved.
 
