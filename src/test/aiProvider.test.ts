@@ -85,6 +85,26 @@ describe('OllamaAiProvider validation', () => {
     expect(chatBodies[1].messages[1].content).toContain('at most three total tool calls');
   });
 
+  it('asks for deadline wording on created tasks and rejects a malformed new task', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const chatBodies: any[] = [];
+    mockOllama(async (input, init) => {
+      if (String(input).endsWith('/api/tags')) return jsonResponse({ models: [{ name: 'qwen3:4b-instruct' }] });
+      chatBodies.push(JSON.parse(String(init?.body)));
+      const args = chatBodies.length === 1 ? { title: 'Pay the bill', deadline: 20261120 } : { title: 'Pay the bill', deadline: 'by Friday' };
+      return jsonResponse({ message: { content: '', tool_calls: [{ function: { name: 'createTask', arguments: args } }] } });
+    });
+
+    const provider = new OllamaAiProvider();
+    await expect(provider.resolveAgentActions({ message: 'Add paying the bill by Friday', tasks: [] })).resolves.toEqual([
+      { name: 'createTask', args: { title: 'Pay the bill', deadline: 'by Friday' } },
+    ]);
+    expect(chatBodies).toHaveLength(2);
+    const createTool = chatBodies[0].tools.find((tool: any) => tool.function.name === 'createTask').function;
+    expect(Object.keys(createTool.parameters.properties)).toEqual(['title', 'priority', 'deadline', 'urgency']);
+    expect(chatBodies[1].messages[1].content).toContain('invalid new task');
+  });
+
   it('tells the model not to claim proposed mutations already happened', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     let chatBody: any;
@@ -126,7 +146,7 @@ describe('OllamaAiProvider validation', () => {
     const provider = new OllamaAiProvider();
     await provider.createDraft({ task: 'Private task', action: 'Write a draft' });
     const status = await provider.status();
-    expect(status).toMatchObject({ modelDigest: 'sha256:test', promptVersion: 'tempo-core-v1', queue: { running: false, pending: 0 }, lastInference: { outcome: 'ok', modelDigest: 'sha256:test' } });
+    expect(status).toMatchObject({ modelDigest: 'sha256:test', promptVersion: 'tempo-core-v2', queue: { running: false, pending: 0 }, lastInference: { outcome: 'ok', modelDigest: 'sha256:test' } });
     expect(console.info).not.toHaveBeenCalledWith(expect.stringContaining('Private task'));
   });
 

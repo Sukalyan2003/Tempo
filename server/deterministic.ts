@@ -28,10 +28,20 @@ export async function reconcileAgentActionDates(
   execute: ToolExecutor = executeLocalTool,
 ): Promise<AgentCall[]> {
   return Promise.all(calls.map(async (call) => {
+    if (call.name === "createTask") return reconcileCreateTaskDate(call, now, timezone, execute);
     if (!["rescheduleTask", "rescheduleTasks"].includes(call.name)) return call;
     const phrase = call.args.deadline;
     if (typeof phrase !== "string" || !phrase.trim()) throw new AiProviderError("INVALID_OUTPUT", "The model omitted the requested deadline wording.", 502);
-    const result = await execute({ name: "datetime.resolve.v1", arguments: { phrase: phrase.trim(), now, timezone } }) as any;
+    let result: any;
+    try {
+      result = await execute({ name: "datetime.resolve.v1", arguments: { phrase: phrase.trim(), now, timezone } });
+    } catch (error) {
+      // Say which wording failed and what is understood, instead of the tool's terse message.
+      if (error instanceof AiProviderError && error.code === "INVALID_INPUT") {
+        throw new AiProviderError("INVALID_INPUT", `Tempo could not turn "${phrase.trim()}" into a date, so nothing was changed. ${error.message.replace(/^supported phrases are/, "It understands")}.`, 400);
+      }
+      throw error;
+    }
     const resolved = result?.data;
     if (!result?.ok || typeof resolved?.iso !== "string" || !Number.isFinite(Date.parse(resolved.iso)) || typeof resolved?.interpretation !== "string" || typeof resolved?.confidence !== "number") {
       throw new AiProviderError("INVALID_OUTPUT", "The date resolver returned malformed output.", 502);
@@ -39,6 +49,23 @@ export async function reconcileAgentActionDates(
     const { deadline: _phrase, ...args } = call.args;
     return { ...call, args: { ...args, newDueDate: resolved.iso } };
   }));
+}
+
+// A created task never keeps a date the model wrote. The model passes the user's
+// deadline wording; the resolver turns it into a date, and wording it cannot resolve
+// stays on the task as text instead of becoming a guessed date.
+async function reconcileCreateTaskDate(call: AgentCall, now: string, timezone: string, execute: ToolExecutor): Promise<AgentCall> {
+  const { dueDate: _modelDate, deadline, ...args } = call.args;
+  const phrase = typeof deadline === "string" ? deadline.trim() : "";
+  if (!phrase) return { ...call, args };
+  try {
+    const result = await execute({ name: "datetime.resolve.v1", arguments: { phrase, now, timezone } }) as any;
+    const iso = result?.ok ? result?.data?.iso : undefined;
+    if (typeof iso === "string" && Number.isFinite(Date.parse(iso))) return { ...call, args: { ...args, dueDate: iso } };
+  } catch {
+    // Fall through: keep the wording, set no date.
+  }
+  return { ...call, args: { ...args, deadline: phrase } };
 }
 
 function isAbsoluteDate(value: string): boolean {
@@ -52,13 +79,15 @@ function timeMinutes(value: unknown): number | undefined {
   return hour * 60 + minute;
 }
 
-const relativeDeadlinePattern = /\b(?:today|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:morning|afternoon|evening))?|(?:in|within)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(?:day|week|month|year)s?|(?:later\s+)?(?:this|next)\s+(?:week|month|year))\b/i;
+const relativeDeadlinePattern = /\b(?:(?:today|tomorrow|this)\s+(?:morning|afternoon|evening|night)|today|tonight|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:morning|afternoon|evening))?|(?:in|within)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(?:day|week|month|year)s?|(?:later\s+)?(?:this|next)\s+(?:week|month|year))\b/i;
 const titleStopWords = new Set(["the", "and", "for", "with", "next", "this", "today", "tomorrow"]);
 
 function sourceDeadline(title: string, sourceInput?: string): string | undefined {
   if (!sourceInput?.trim()) return undefined;
   const titleTokens = new Set((title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((token) => token.length > 2 && !titleStopWords.has(token)));
-  const candidates = sourceInput.split(/(?:[.!?;]\s*|\n+)/).filter((sentence) => relativeDeadlinePattern.test(sentence));
+  // Split into clauses, not sentences: "pay the bill by Friday, finish the report for
+  // Monday morning" holds two deadlines, and each belongs to the clause that names its task.
+  const candidates = sourceInput.split(/(?:[.!?;,]\s*|\n+|\s+(?:and|then)\s+)/i).filter((sentence) => relativeDeadlinePattern.test(sentence));
   if (candidates.length === 0) return undefined;
   const best = candidates.map((sentence) => {
     const sentenceTokens = new Set(sentence.toLowerCase().match(/[a-z0-9]+/g) || []);
@@ -83,6 +112,7 @@ export async function reconcileTaskDeadlines(
   execute: ToolExecutor = executeLocalTool,
 ): Promise<DeadlineReconciliation> {
   const warnings: string[] = [];
+  let toolUnavailable = false;
   const reconciled = await Promise.all(tasks.map(async (task) => {
     const originalPhrase = sourceDeadline(task.title, sourceInput);
     const phrase = originalPhrase || task.deadline?.trim();
@@ -97,11 +127,14 @@ export async function reconcileTaskDeadlines(
       }
       return { ...normalizedTask, dueDate: resolved.iso };
     } catch (error) {
-      warnings.push(`Could not safely resolve '${phrase}' for '${normalizedTask.title}'. Review its deadline before confirming.`);
+      // A date tool that is not running is one problem, not one problem per task.
+      if (error instanceof AiProviderError && error.code === "CAPABILITY_UNAVAILABLE") toolUnavailable = true;
+      else warnings.push(`Could not safely resolve '${phrase}' for '${normalizedTask.title}'. Review its deadline before confirming.`);
       const { dueDate: _unverified, ...withoutUnverifiedDate } = normalizedTask;
       return withoutUnverifiedDate;
     }
   }));
+  if (toolUnavailable) warnings.unshift("The date tool is not running, so deadlines were kept as written and no dates were set. Start it with `npm run tools`, or set each date yourself.");
   return { tasks: reconciled, warnings };
 }
 

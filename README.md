@@ -29,8 +29,10 @@ flowchart LR
 - At most two structured-output correction retries.
 - Deterministic relative-date reconciliation through a narrow Python tool.
 - Deterministic capacity scheduling with estimates, working hours, breaks, and browser-local fixed commitments.
-- Human confirmation before task mutations.
-- On-demand, cached, cancellable daily briefs.
+- Human confirmation before task mutations, including a review step before extracted tasks are added.
+- JSON backup export and import of all browser-stored data.
+- One chat for everything the model does: notes become tasks to review, questions are answered, changes are proposed for approval, and the daily brief and task guides appear in the same thread. A deterministic router (`src/chatRouting.ts`) decides whether a message is new tasks or a question, and each message can be sent the other way.
+- On-demand, cached daily briefs, in the chat.
 - Draft generation and recursive subtask breakdown.
 - Deadline escalation, lingering-task resurfacing, snooze, and dismiss controls.
 - Focus timers, habit streaks, insights, browser notifications, and local persistence.
@@ -183,7 +185,7 @@ The delivered artifact contains the compiled frontend/server bundle, locked Node
 | PDF, OCR, and local Whisper | Not implemented |
 | Semantic memory and calendar connectors | Not implemented; manual availability does not sync with a calendar |
 | External writes | Not exposed without a complete preview/consent workflow |
-| Multi-device synchronization | Not implemented; strict loopback remains the default |
+| Multi-device synchronization | Not implemented; strict loopback remains the default. Data lives in one browser profile; the JSON backup is the only copy outside it |
 | Snapback interoperability | Design-only future work; no active runtime surface |
 
 The complete implementation roadmap is tracked in [ROADMAP.md](ROADMAP.md). Snapback's deferred design and historical prototype recovery instructions are isolated in [docs/FUTURE_SNAPBACK.md](docs/FUTURE_SNAPBACK.md).

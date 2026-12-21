@@ -77,3 +77,15 @@ export function formatGeneratedContent(raw: string, options: { hideTaskMetadata?
   const rendered = renderValue(parsed, Boolean(options.hideTaskMetadata)).filter((line, index, lines) => line !== lines[index - 1]);
   return rendered.length > 0 ? rendered.join('\n\n') : raw;
 }
+
+// Models often copy machine timestamps ("2026-11-16T21:00:00+05:30") into prose.
+// They are rewritten as the reader's local date and time; nothing else is changed.
+const ISO_TIMESTAMP = /\b(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?\b/g;
+
+export function readableTimestamps(text: string): string {
+  return text.replace(ISO_TIMESTAMP, (match, date, time, zone) => {
+    const parsed = new Date(zone ? match : `${date}T${time}`);
+    if (!Number.isFinite(parsed.getTime())) return match;
+    return parsed.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  });
+}

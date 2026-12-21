@@ -13,6 +13,27 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(result["iso"], "2026-07-24T18:00:00+00:00")
         self.assertEqual(result["confidence"], 0.9)
 
+    def test_resolves_tonight_and_refuses_it_once_passed(self):
+        result = service.resolve_datetime({"phrase": "tonight", "now": "2026-11-14T12:00:00+00:00", "timezone": "UTC"})
+        self.assertEqual(result["iso"], "2026-11-14T21:00:00+00:00")
+        with self.assertRaises(service.ToolFailure):
+            service.resolve_datetime({"phrase": "tonight", "now": "2026-11-14T22:30:00+00:00", "timezone": "UTC"})
+
+    def test_accepts_the_old_timezone_name_browsers_report_for_india(self):
+        result = service.resolve_datetime({"phrase": "Friday", "now": "2026-11-15T09:42:00.123Z", "timezone": "Asia/Calcutta"})
+        self.assertEqual(result["iso"], "2026-11-20T17:00:00+05:30")
+        with self.assertRaises(service.ToolFailure):
+            service.resolve_datetime({"phrase": "Friday", "now": "2026-11-15T09:42:00Z", "timezone": "Mars/Olympus"})
+
+    def test_resolves_today_and_tomorrow_with_a_time_of_day(self):
+        now = "2026-11-16T00:55:00+05:30"
+        resolve = lambda phrase: service.resolve_datetime({"phrase": phrase, "now": now, "timezone": "Asia/Kolkata"})["iso"]
+        self.assertEqual(resolve("tomorrow evening"), "2026-11-17T18:00:00+05:30")
+        self.assertEqual(resolve("this afternoon"), "2026-11-16T14:00:00+05:30")
+        self.assertEqual(resolve("today morning"), "2026-11-16T09:00:00+05:30")
+        with self.assertRaises(service.ToolFailure):
+            service.resolve_datetime({"phrase": "this morning", "now": "2026-11-16T10:00:00+05:30", "timezone": "Asia/Kolkata"})
+
     def test_resolves_future_clock_time_in_configured_timezone(self):
         result = service.resolve_datetime({
             "phrase": "before 6:30 PM",

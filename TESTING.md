@@ -78,7 +78,7 @@ Verify:
 - `provider` is `ollama`.
 - `model` is the configured text model.
 - `modelDigest` matches the locally installed Ollama model.
-- `promptVersion` is `tempo-core-v1`.
+- `promptVersion` is `tempo-core-v2`.
 - `queue.running` is false while idle.
 - `localTools.available` is true when terminal A is running.
 - The date and schedule tools are listed as available.
@@ -101,9 +101,11 @@ Verify:
 - Priorities are only High, Medium, or Low.
 - Urgency is between 1 and 10.
 - Generated subtasks contain bounded estimates.
-- Tasks are shown for confirmation before being added.
-- Rejecting the proposal does not mutate the stored tasks.
-- Confirming adds the tasks to browser-local storage.
+- Tasks are shown in a "Review before adding" step before being added (implemented 14 November 2026; before that, extraction inserted tasks directly).
+- Each task can be unticked, and its title, priority and due date edited.
+- A deadline the resolver could not turn into a date is flagged on its task.
+- Discarding the review does not change stored tasks and keeps the typed text.
+- Confirming adds only the ticked tasks to browser-local storage and clears the text box.
 
 Raw API equivalent:
 
@@ -185,9 +187,9 @@ curl -s http://127.0.0.1:3000/api/ai/schedule \
 
 To test overflow, create two tasks with 480-minute estimates. Only feasible work should be scheduled, and the response/UI should warn that work did not fit instead of silently dropping it.
 
-Select **Generate daily brief** with several at-risk tasks. No brief request should run automatically at startup. The result should render headings and readable lists; JSON-shaped model output must be normalized rather than displayed as braces or property names. Select **Cancel** during generation to abort the request, then verify that a completed brief opens from its same-day cache without another model call.
+Select **Daily brief** under the chat with several at-risk tasks; it must appear in the chat thread, not a popup. No brief request should run automatically at startup. The result should render headings and readable lists; JSON-shaped model output must be normalized rather than displayed as braces or property names. Select **Cancel** during generation to abort the request, then verify that a completed brief opens from its same-day cache without another model call.
 
-Select **Enrich** on a task and verify the artifact appears as readable headings, paragraphs, and lists. It must not show raw JSON, and model-generated priority, deadline, due-date, urgency, or status fields must not appear in the draft. Save the draft, close it, and reopen it to verify saved and legacy JSON-shaped drafts are normalized too. Ask Tempo a non-mutating question and verify a JSON-shaped answer is likewise rendered as readable content.
+Select **Proactive Execute & Enrich** on a task and verify the guide appears in the chat thread as readable headings, paragraphs, and lists. It must not show raw JSON, and model-generated priority, deadline, due-date, urgency, or status fields must not appear in the draft. Save the draft, close it, and reopen it to verify saved and legacy JSON-shaped drafts are normalized too. Ask Tempo a non-mutating question and verify a JSON-shaped answer is likewise rendered as readable content.
 
 ## 7. Structured-output correction
 
@@ -283,6 +285,8 @@ These behaviors should continue working with Ollama and the Python service stopp
 - task-mutation confirmation gates.
 
 Reload the page after changing each data type and verify it remains. Clear site storage only when you intentionally want to reset the test data.
+
+Backup (implemented 14 November 2026): in the Backup card, **Export backup** downloads `tempo-backup-YYYY-MM-DD.json` containing every `tempo_*` storage key. **Import backup** asks for confirmation, replaces all Tempo data with the file's contents and reloads; a file that is not a Tempo backup is rejected and nothing changes. Focused tests: `npm test -- src/test/backup.test.ts src/test/TaskPreview.test.tsx src/test/BrainDump.test.tsx`.
 
 ## 13. Offline boundary check
 

@@ -11,14 +11,43 @@ Status meanings: `[x]` complete, `[~]` partially implemented, `[ ]` not started.
 
 ## Current owner-confirmed next milestone — 3 November 2026
 
+> **Delivered 14 November 2026 as a pre-trial fix** (the owner delegated the choice; see
+> `../NEXT_SESSION_CONTEXT.md` section 0, findings E4-E5). Text and image extraction now open a review
+> step (`src/components/TaskPreview.tsx`): untick, edit title, priority or date, then add the selected
+> tasks together; discarding stores nothing and keeps the typed text. Not delivered: model-asked
+> clarification questions. Ambiguity is shown as the parser's warnings and a per-task note when deadline
+> wording was not resolved. Everything else in this roadmap stays frozen.
+
 Build a compact editable task preview; ask only about important missing or
 ambiguous details, then add selected tasks together. This is approved scope,
-not delivered behavior: current brain-dump extraction still inserts immediately.
+not delivered behavior as written on 3 November; see the note above for what exists now.
 Keep tasks (including completed tasks), chats and action history until explicit
 deletion; clear chat separately from tasks; no automatic expiry. Existing browser
 localStorage is not a backup or synchronization system. Google Calendar remains
 deferred. The next milestone must verify these rules and record remaining gaps.
 
+
+## Attribution work approved by the owner, 15 November 2026
+
+Goal: the app does every non-model task correctly, so a wrong task or date can only be
+the model's (`../NEXT_SESSION_CONTEXT.md` decision 15, section G). Both bugs fixed on
+15 November had passed all 80 unit tests.
+
+- [ ] Labelled notes set: 30 to 50 realistic notes with the tasks and deadlines a person
+  would expect, scored separately for the model and for the date code.
+- [ ] Live browser check: one scripted run in a real browser with the real timezone and
+  the date tool running, kept as a repeatable check.
+- [ ] Unsupported wording list: state which deadline phrasings the date tool does not
+  understand (for example "in two weeks") and show that in the app.
+
+Added 9 December 2026 (source: QuantLab and mle-agent write-ups at rohanjk.xyz (author's own figures, not checked here)); not started:
+
+- [ ] Recoverable date-tool errors: when the tool cannot resolve a phrase it returns a
+  structured error naming the phrase instead of a guess, so the model can ask or leave the
+  deadline empty. Each such phrase feeds the unsupported wording list. (QuantLab agentic:
+  tools refuse what they cannot compute and return errors the model can recover from)
+- [ ] Put past real failures into the labelled notes set as fixtures (the 15 November
+  first-deadline and timezone bugs both passed 80 unit tests).
 
 ## Recurring milestone step: consolidate all changes and clean up the code
 
@@ -80,7 +109,9 @@ regression coverage and the relevant checks before the milestone closes.
 - [x] Retry malformed or excessive agent tool calls twice while retaining the three-call safety limit.
 - [x] Support validated bulk deadline proposals for requests that refer to multiple existing tasks.
 - [x] Resolve agent-proposed deadline phrases deterministically instead of trusting model date arithmetic.
-- [ ] Route agent `createTask` deadlines through `datetime.resolve.v1` as well; today only reschedule calls are reconciled and a created task keeps the model's `dueDate` (`server/deterministic.ts` `reconcileAgentActionDates`, `src/agentReducer.ts`).
+- [x] (16 November 2026) One chat for all model output (tasks to review, answers, proposals, daily brief, task guides); deterministic routing between new tasks and questions.
+- [x] (15 November 2026) Deadlines are taken from each task's own clause, legacy browser timezone names are accepted, "tonight" is supported, and a stopped date tool is reported once.
+- [x] (14 November 2026) Agent `createTask` now takes the user's deadline wording, resolves it with `datetime.resolve.v1`, drops any model-written date and keeps unresolved wording as text (prompt version `tempo-core-v2`). Earlier state: today only reschedule calls are reconciled and a created task keeps the model's `dueDate` (`server/deterministic.ts` `reconcileAgentActionDates`, `src/agentReducer.ts`).
 - [x] Keep task-card and attention-section deadline displays synchronized after rescheduling.
 - [x] Anchor regenerated daily plans to the current local time and remove invented model-written schedule advice.
 - [x] Make the deterministic workday window configurable instead of hard-coding its end time.
@@ -125,7 +156,7 @@ regression coverage and the relevant checks before the milestone closes.
 - [ ] Add local ICS read/create and optional CalDAV synchronization.
 - [ ] Add separate email draft and always-confirmed send tools.
 - [ ] Add approved URL opening and note/task artifact creation.
-- [ ] Add JSON, Markdown, and ICS import/export.
+- [~] Add JSON, Markdown, and ICS import/export. JSON backup export and import of all browser-stored Tempo data exists since 14 November 2026 (`src/backup.ts`, Backup card); Markdown and ICS are not started.
 - [ ] Protect every outward write with confirmation and idempotency.
 
 ## 7. Weak-model orchestration

@@ -19,6 +19,31 @@ describe('deterministic AI reconciliation', () => {
     expect(result.warnings).toHaveLength(1);
   });
 
+  it('gives each task the deadline from its own clause of a one-sentence note', async () => {
+    const execute = vi.fn(async (call: any) => ({ ok: true, data: { iso: '2026-11-20T17:00:00+00:00', interpretation: call.arguments.phrase, confidence: 0.9 } }));
+    const source = 'Pay the electricity bill by Friday, finish the biology report for Monday morning, and buy groceries tonight.';
+    const drafts = ['Pay the electricity bill', 'Finish the biology report', 'Buy groceries'].map((title) => ({ ...task, title, deadline: undefined, dueDate: undefined }));
+    const result = await reconcileTaskDeadlines(drafts, '2026-11-14T12:00:00+00:00', 'UTC', source, execute);
+    expect(result.tasks.map((item) => item.deadline)).toEqual(['Friday', 'Monday morning', 'tonight']);
+    expect(execute.mock.calls.map(([call]) => call.arguments.phrase)).toEqual(['Friday', 'Monday morning', 'tonight']);
+  });
+
+  it('does not guess a deadline for a task whose clause has none', async () => {
+    const execute = vi.fn(async () => ({ ok: true, data: { iso: '2026-11-20T17:00:00+00:00', interpretation: 'x', confidence: 0.9 } }));
+    const drafts = ['Pay rent', 'Call the plumber', 'Water the plants'].map((title) => ({ ...task, title, deadline: undefined, dueDate: undefined }));
+    const result = await reconcileTaskDeadlines(drafts, '2026-11-14T12:00:00+00:00', 'UTC', 'Pay rent by Friday, call the plumber tomorrow and water the plants.', execute);
+    expect(result.tasks.map((item) => item.deadline)).toEqual(['Friday', 'tomorrow', undefined]);
+  });
+
+  it('reports a date tool that is not running once, not once per task', async () => {
+    const { AiProviderError } = await import('../../server/aiProvider');
+    const execute = vi.fn().mockRejectedValue(new AiProviderError('CAPABILITY_UNAVAILABLE', 'The optional local tool service is not running.'));
+    const result = await reconcileTaskDeadlines([task, { ...task, title: 'Second' }], '2026-07-18T12:00:00+00:00', 'UTC', undefined, execute);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain('date tool is not running');
+    expect(result.tasks.every((item) => !('dueDate' in item))).toBe(true);
+  });
+
   it('treats an explicit absolute deadline as authoritative', async () => {
     const execute = vi.fn();
     const result = await reconcileTaskDeadlines([{ ...task, deadline: '2026-07-25T17:00:00Z' }], '2026-07-18T12:00:00+00:00', 'UTC', undefined, execute);
@@ -36,6 +61,13 @@ describe('deterministic AI reconciliation', () => {
     expect(result.warnings[0]).toContain("Could not safely resolve 'in two weeks'");
   });
 
+  it('explains which wording could not become a date when moving a task', async () => {
+    const { AiProviderError } = await import('../../server/aiProvider');
+    const execute = vi.fn().mockRejectedValue(new AiProviderError('INVALID_INPUT', 'supported phrases are a future clock time, today, tonight, tomorrow', 400));
+    await expect(reconcileAgentActionDates([{ name: 'rescheduleTask', args: { taskId: '1', deadline: 'in a fortnight' } }], '2026-08-02T16:00:00+00:00', 'UTC', execute))
+      .rejects.toThrow('Tempo could not turn "in a fortnight" into a date, so nothing was changed. It understands a future clock time');
+  });
+
   it('replaces a bulk agent deadline phrase with the deterministic resolution', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, data: { iso: '2026-08-02T18:30:00+00:00', interpretation: 'Sunday 2026-08-02 18:30 UTC', confidence: 0.95 } });
     const calls = await reconcileAgentActionDates([
@@ -44,6 +76,30 @@ describe('deterministic AI reconciliation', () => {
 
     expect(calls).toEqual([{ name: 'rescheduleTasks', args: { taskIds: ['1', '2', '3'], newDueDate: '2026-08-02T18:30:00+00:00' } }]);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ arguments: { phrase: 'before 6:30 PM', now: '2026-08-02T16:00:00+00:00', timezone: 'UTC' } }));
+  });
+
+  it('resolves a created task deadline from the user wording and never keeps a model-written date', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { iso: '2026-08-07T17:00:00+00:00', interpretation: 'Friday', confidence: 0.9 } });
+    const calls = await reconcileAgentActionDates([
+      { name: 'createTask', args: { title: 'Pay the bill', deadline: ' by Friday ', dueDate: '2031-01-01T00:00:00Z' } },
+      { name: 'createTask', args: { title: 'No deadline given', dueDate: '2031-01-01T00:00:00Z', priority: 'Low' } },
+    ], '2026-08-02T16:00:00+00:00', 'UTC', execute);
+
+    expect(calls).toEqual([
+      { name: 'createTask', args: { title: 'Pay the bill', dueDate: '2026-08-07T17:00:00+00:00' } },
+      { name: 'createTask', args: { title: 'No deadline given', priority: 'Low' } },
+    ]);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ arguments: { phrase: 'by Friday', now: '2026-08-02T16:00:00+00:00', timezone: 'UTC' } }));
+  });
+
+  it('keeps unresolved deadline wording on a created task instead of guessing a date', async () => {
+    for (const execute of [vi.fn().mockRejectedValue(new Error('tool service down')), vi.fn().mockResolvedValue({ ok: false, error: 'unsupported phrase' })]) {
+      const calls = await reconcileAgentActionDates([
+        { name: 'createTask', args: { title: 'Plan the trip', deadline: 'sometime after the rains', dueDate: '2031-01-01T00:00:00Z' } },
+      ], '2026-08-02T16:00:00+00:00', 'UTC', execute);
+      expect(calls).toEqual([{ name: 'createTask', args: { title: 'Plan the trip', deadline: 'sometime after the rains' } }]);
+    }
   });
 
   it('maps only feasible deterministic blocks back to known tasks', async () => {

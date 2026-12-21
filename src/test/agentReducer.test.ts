@@ -15,6 +15,16 @@ describe('agentReducer', () => {
     expect(newTasks[0].dueDate).toBeNull();
   });
 
+  it('keeps unresolved deadline wording on a created task and drops it once a date exists', () => {
+    const { newTasks } = applyAgentActions([], [
+      { name: 'createTask', args: { title: 'Plan the trip', deadline: ' sometime after the rains ' } },
+      { name: 'createTask', args: { title: 'Pay the bill', dueDate: '2026-08-07T17:00:00+00:00', deadline: 'by Friday' } },
+    ]);
+    expect(newTasks[0]).toMatchObject({ dueDate: null, deadline: 'sometime after the rains' });
+    expect(newTasks[1].dueDate).toBe('2026-08-07T17:00:00+00:00');
+    expect(newTasks[1]).not.toHaveProperty('deadline');
+  });
+
   it('handles rescheduleTask by updating the target task and skipping unknown', () => {
     const initialTasks = [
       { id: '1', title: 'Task 1', dueDate: null, deadline: 'after 9:30 PM' }

@@ -4,12 +4,14 @@ export function applyAgentActions(tasks: any[], actions: any[]) {
 
   actions.forEach(action => {
     if (action.name === 'createTask') {
-      const { title, priority, dueDate, urgency } = action.args;
+      const { title, priority, dueDate, urgency, deadline } = action.args;
       newTasks.push({
         id: crypto.randomUUID(),
         title,
         priority: priority || 'Medium',
         dueDate: dueDate || null,
+        // Deadline wording the resolver could not turn into a date is kept as text.
+        ...(typeof deadline === 'string' && deadline.trim() && !dueDate ? { deadline: deadline.trim() } : {}),
         urgency: urgency || 5,
         subtasks: [],
         createdAt: new Date().toISOString(),

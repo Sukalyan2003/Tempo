@@ -93,7 +93,7 @@ const subtaskSchema = taskSchema.items.properties.subtasks;
 const scheduleSchema = { type: "array", items: { type: "object", additionalProperties: false, properties: { timeFrame: { type: "string" }, taskId: { type: "string" }, taskTitle: { type: "string" }, advice: { type: "string" } }, required: ["timeFrame", "taskId", "taskTitle", "advice"] } };
 
 const SYSTEM = `You are Tempo, a calm local priority assistant. Reduce vague work to concrete next actions. Use only supplied facts. Never claim current web knowledge or invent links. Respect the requested JSON schema exactly. dueDate values must be valid ISO 8601 values; deadline may preserve the user's original relative phrase. Priorities must be High, Medium, or Low.`;
-export const PROMPT_VERSION = "tempo-core-v1";
+export const PROMPT_VERSION = "tempo-core-v2";
 
 function text(value: unknown, name: string, max = 20_000): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new AiProviderError("INVALID_INPUT", `${name} must be a non-empty string under ${max} characters.`, 400);
@@ -287,7 +287,7 @@ export class OllamaAiProvider implements AiProvider {
   async resolveAgentActions(input: AgentRequest, signal?: AbortSignal): Promise<AgentCall[]> {
     if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);
     const tools = [
-      { type: "function", function: { name: "createTask", description: "Create a task", parameters: { type: "object", properties: { title: { type: "string" }, priority: { type: "string", enum: ["High", "Medium", "Low"] }, dueDate: { type: "string" }, urgency: { type: "integer", minimum: 1, maximum: 10 } }, required: ["title"] } } },
+      { type: "function", function: { name: "createTask", description: "Create a task; if the user gave a deadline, copy the user's deadline wording into deadline and do not compute a date", parameters: { type: "object", properties: { title: { type: "string" }, priority: { type: "string", enum: ["High", "Medium", "Low"] }, deadline: { type: "string" }, urgency: { type: "integer", minimum: 1, maximum: 10 } }, required: ["title"] } } },
       { type: "function", function: { name: "rescheduleTask", description: "Reschedule an existing task; copy the user's deadline wording into deadline", parameters: { type: "object", properties: { taskId: { type: "string" }, deadline: { type: "string" } }, required: ["taskId", "deadline"] } } },
       { type: "function", function: { name: "rescheduleTasks", description: "Reschedule multiple existing tasks to the same deadline in one approval-gated proposal; copy the user's deadline wording into deadline", parameters: { type: "object", properties: { taskIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 100, uniqueItems: true }, deadline: { type: "string" } }, required: ["taskIds", "deadline"] } } },
       { type: "function", function: { name: "setPriority", description: "Change priority", parameters: { type: "object", properties: { taskId: { type: "string" }, priority: { type: "string", enum: ["High", "Medium", "Low"] } }, required: ["taskId", "priority"] } } },
@@ -321,6 +321,7 @@ export class OllamaAiProvider implements AiProvider {
             if (args.taskIds.some((id: string) => !ids.has(id))) throw new AiProviderError("INVALID_OUTPUT", "The model referenced an unknown task.", 502);
           }
           if (name === "setPriority" && !["High", "Medium", "Low"].includes(args.priority)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid priority.", 502);
+          if (name === "createTask" && (typeof args.title !== "string" || !args.title.trim() || (args.deadline !== undefined && (typeof args.deadline !== "string" || args.deadline.length > 200)))) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid new task.", 502);
           if (["rescheduleTask", "rescheduleTasks"].includes(name) && (typeof args.deadline !== "string" || !args.deadline.trim() || args.deadline.length > 200)) throw new AiProviderError("INVALID_OUTPUT", "The model proposed an invalid deadline phrase.", 502);
           return { name, args } as AgentCall;
         });

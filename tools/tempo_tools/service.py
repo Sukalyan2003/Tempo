@@ -33,12 +33,34 @@ def approved_path(raw: Any, *, writing: bool = False) -> Path:
     return candidate
 
 
+# Browsers still report some zones by their old names (Chrome says "Asia/Calcutta"
+# for India), and newer systems ship those names in a separate legacy package.
+LEGACY_TIMEZONES = {
+    "Asia/Calcutta": "Asia/Kolkata", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Saigon": "Asia/Ho_Chi_Minh",
+    "Asia/Rangoon": "Asia/Yangon", "Asia/Dacca": "Asia/Dhaka", "Asia/Thimbu": "Asia/Thimphu",
+    "Asia/Ujung_Pandang": "Asia/Makassar", "Asia/Ulan_Bator": "Asia/Ulaanbaatar", "Asia/Macao": "Asia/Macau",
+    "Europe/Kiev": "Europe/Kyiv", "Atlantic/Faeroe": "Atlantic/Faroe", "America/Godthab": "America/Nuuk",
+    "America/Buenos_Aires": "America/Argentina/Buenos_Aires", "America/Indianapolis": "America/Indiana/Indianapolis",
+    "America/Louisville": "America/Kentucky/Louisville", "Pacific/Ponape": "Pacific/Pohnpei",
+    "Pacific/Truk": "Pacific/Chuuk", "Pacific/Enderbury": "Pacific/Kanton", "Africa/Asmera": "Africa/Asmara",
+}
+
+
+def zone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except ZoneInfoNotFoundError:
+        if name in LEGACY_TIMEZONES:
+            return ZoneInfo(LEGACY_TIMEZONES[name])
+        raise
+
+
 def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
     phrase = str(args.get("phrase", "")).strip().lower()
     if not phrase or len(phrase) > 200:
         raise ToolFailure("phrase must be 1-200 characters")
     try:
-        timezone = ZoneInfo(str(args.get("timezone", "UTC")))
+        timezone = zone(str(args.get("timezone", "UTC")))
         now = datetime.fromisoformat(args["now"]).astimezone(timezone) if args.get("now") else datetime.now(timezone)
     except (ValueError, ZoneInfoNotFoundError) as exc:
         raise ToolFailure("now or timezone is invalid") from exc
@@ -60,13 +82,25 @@ def resolve_datetime(args: dict[str, Any]) -> dict[str, Any]:
         confidence = 0.95
     elif phrase == "today":
         result = now.replace(hour=17, minute=0, second=0, microsecond=0)
+    elif re.fullmatch(r"(today|tomorrow|this)\s+(morning|afternoon|evening|night)", phrase):
+        day, part = phrase.split()
+        hour = {"morning": 9, "afternoon": 14, "evening": 18, "night": 21}[part]
+        result = (now + timedelta(days=1 if day == "tomorrow" else 0)).replace(hour=hour, minute=0, second=0, microsecond=0)
+        if result <= now:
+            raise ToolFailure(f"{phrase} has already passed; specify tomorrow if intended")
+        confidence = 0.8
+    elif phrase == "tonight":
+        result = now.replace(hour=21, minute=0, second=0, microsecond=0)
+        if result <= now:
+            raise ToolFailure("tonight has already passed; specify tomorrow if intended")
+        confidence = 0.75
     elif phrase == "tomorrow":
         result = (now + timedelta(days=1)).replace(hour=17, minute=0, second=0, microsecond=0)
     else:
         weekdays = {name: index for index, name in enumerate(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))}
         match = re.fullmatch(r"(?:next\s+)?(" + "|".join(weekdays) + r")(?:\s+(morning|afternoon|evening))?", phrase)
         if not match:
-            raise ToolFailure("supported phrases are a future clock time, today, tomorrow, and [next] weekday with an optional time of day")
+            raise ToolFailure("supported phrases are a future clock time, today, tonight, tomorrow, and today, tomorrow or [next] weekday with an optional time of day")
         days = (weekdays[match.group(1)] - now.weekday()) % 7
         if days == 0:
             days += 7

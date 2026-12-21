@@ -115,8 +115,10 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
 
   return (
     <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-sm mt-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-2">
+      {/* The planner lives in the narrow side column, so the button sits under the
+          title at every screen width; side by side it wrapped or overflowed the card. */}
+      <div className="flex flex-col gap-3 mb-6">
+        <div className="flex min-w-0 items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
             <CalendarDays className="w-5 h-5" />
           </div>
@@ -127,7 +129,7 @@ export function DailyPlanner({ tasks }: DailyPlannerProps) {
           id="plan-day-btn"
           onClick={generateSchedule}
           disabled={isGenerating || tasks.length === 0}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 w-full sm:w-auto justify-center"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 w-full justify-center"
         >
           {isGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           {schedule.length > 0 ? "Regenerate" : "Auto-plan day"}

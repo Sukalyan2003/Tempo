@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Task, Subtask, AiStatus } from './types';
-import { BrainDump } from './components/BrainDump';
 import { TaskCard } from './components/TaskCard';
-import { ActionModal } from './components/ActionModal';
 import { HabitTracker } from './components/HabitTracker';
 import { DailyPlanner } from './components/DailyPlanner';
 import { FocusMode } from './components/FocusMode';
@@ -10,12 +8,32 @@ import { Target, CheckCircle2, BarChart3, AlertTriangle, LayoutGrid, List, Clock
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useToast } from './components/ToastContext';
 import { applyAgentActions } from './agentReducer';
-import { formatGeneratedContent } from './generatedContent';
+import { formatGeneratedContent, readableTimestamps } from './generatedContent';
 import { formatTaskDueDate } from './taskDates';
 
-import { AgentChat } from './components/AgentChat';
-import { DailyBrief } from './components/DailyBrief';
 import { CapabilityPanel } from './components/CapabilityPanel';
+import { DraftTask } from './components/TaskPreview';
+import { TempoChat, ChatMessage } from './components/TempoChat';
+import { routeMessage, ChatRoute } from './chatRouting';
+import { formatDailyBrief } from './dailyBrief';
+
+const CHAT_LIMIT = 60;
+const newId = () => crypto.randomUUID();
+
+// One line per proposed change, naming the tasks it touches.
+function describeAction(action: any, tasks: Task[]): string {
+  const title = (id: string) => tasks.find(task => task.id === id)?.title || 'a task';
+  const when = (iso?: string) => (iso ? new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'no date');
+  switch (action.name) {
+    case 'createTask': return `Create "${action.args.title}"${action.args.dueDate ? ` due ${when(action.args.dueDate)}` : ''}`;
+    case 'rescheduleTask': return `Move "${title(action.args.taskId)}" to ${when(action.args.newDueDate)}`;
+    case 'rescheduleTasks': return `Move ${action.args.taskIds.map((id: string) => `"${title(id)}"`).join(', ')} to ${when(action.args.newDueDate)}`;
+    case 'setPriority': return `Set "${title(action.args.taskId)}" to ${action.args.priority} priority`;
+    case 'completeTask': return `Mark "${title(action.args.taskId)}" as done`;
+    default: return action.name;
+  }
+}
+import { BackupControls } from './components/BackupControls';
 
 export default function App() {
   const { addToast } = useToast();
@@ -24,18 +42,17 @@ export default function App() {
   const [isMatrixView, setIsMatrixView] = useState(false);
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const focusTask = tasks.find(t => t.id === focusTaskId) ?? null;
-  const [actionModal, setActionModal] = useState<{ isOpen: boolean; taskTile: string; content: string; isLoading: boolean; taskId?: string }>({
-    isOpen: false,
-    taskTile: '',
-    content: '',
-    isLoading: false,
-  });
+  const [chat, setChat] = useLocalStorage<ChatMessage[]>('tempo_chat', []);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [cachedBrief, setCachedBrief] = useLocalStorage<{ date: string; content: string } | null>('tempo_daily_brief', null);
   const [escalationReasons, setEscalationReasons] = useLocalStorage<Record<string, string>>('tempo_escalations', {});
   const [sprintCount] = useLocalStorage('tempo_sprints', 0);
   const [habits] = useLocalStorage<any[]>('tempo_habits', []);
   const [agentLogs, setAgentLogs] = useLocalStorage<{timestamp: string, note: string}[]>('tempo_agent_logs', []);
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const [showCapabilities, setShowCapabilities] = useState(false);
+  // A reload must not leave a "thinking" bubble behind.
+  useEffect(() => { setChat(prev => prev.filter(message => !(message.role === 'tempo' && message.kind === 'thinking'))); }, []);
   const activeHabitsCount = habits.filter(h => h.streak > 0).length;
 
   useEffect(() => {
@@ -191,92 +208,173 @@ export default function App() {
     }
   };
 
-  const handleBrainDumpSubmit = async (text: string) => {
+  const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const pushChat = (...messages: ChatMessage[]) => setChat(prev => [...prev, ...messages].slice(-CHAT_LIMIT));
+  const replaceChat = (id: string, message: ChatMessage | null) =>
+    setChat(prev => message ? prev.map(item => item.id === id ? message : item) : prev.filter(item => item.id !== id));
+  const patchChat = (id: string, change: Partial<ChatMessage>) =>
+    setChat(prev => prev.map(item => item.id === id ? { ...item, ...change } as ChatMessage : item));
+  const cleanWarnings = (value: unknown) => Array.isArray(value)
+    ? value.filter((warning: unknown): warning is string => typeof warning === 'string' && warning.trim().length > 0)
+    : [];
+
+  // Runs one request with a "thinking" bubble that the result replaces.
+  const withThinking = async (label: string, work: () => Promise<ChatMessage | ChatMessage[] | null>) => {
+    const thinking = newId();
+    setChatBusy(true);
+    pushChat({ id: thinking, role: 'tempo', kind: 'thinking', label });
     try {
-      const response = await fetch('/api/ai/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: text, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      const result = await work();
+      const list = result === null ? [] : Array.isArray(result) ? result : [result];
+      setChat(prev => {
+        const index = prev.findIndex(item => item.id === thinking);
+        const next = [...prev];
+        next.splice(index < 0 ? next.length : index, index < 0 ? 0 : 1, ...list);
+        return next.slice(-CHAT_LIMIT);
       });
-      const data = await response.json();
-      if (response.ok && data.result) {
-        setTasks((prev) => [...prev, ...data.result.map((t: any) => ({ ...t, id: crypto.randomUUID(), createdAt: new Date().toISOString(), lastTouched: new Date().toISOString() }))]);
-        const warnings = Array.isArray(data.warnings)
-          ? data.warnings.filter((warning: unknown): warning is string => typeof warning === 'string' && warning.trim().length > 0)
-          : [];
-        if (warnings.length > 0) addToast(warnings.join('\n'), 'info');
-        
-        if (data.citations && data.citations.length > 0) {
-          addToast(`Grounded sources: ${data.citations[0]}`, 'success');
-        }
-      } else {
-        throw new Error(data.error || 'Failed to parse tasks');
-      }
-    } catch (e: any) {
-      console.error(e);
-      addToast(`API Error: ${e.message}`, 'error');
+    } catch (error: any) {
+      replaceChat(thinking, { id: thinking, role: 'tempo', kind: 'error', text: error?.message || 'Something went wrong.' });
+    } finally {
+      setChatBusy(false);
     }
   };
 
-  const handleImageSubmit = async (base64: string, mimeType: string) => {
-    try {
-      addToast('Analyzing image...', 'info');
+  const extractTasks = (text: string) => withThinking('Reading your note…', async () => {
+    const response = await fetch('/api/ai/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: text, timezone: timezone() }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.result) throw new Error(data.error || 'Failed to parse tasks');
+    const warnings = cleanWarnings(data.warnings);
+    if (warnings.length > 0) addToast(warnings.join('\n'), 'info');
+    const drafts = Array.isArray(data.result) ? data.result as DraftTask[] : [];
+    if (drafts.length === 0) return { id: newId(), role: 'tempo', kind: 'info', text: 'No tasks were found in that. If it was a question, use "ask instead".' };
+    return { id: newId(), role: 'tempo', kind: 'tasks', drafts, warnings, status: 'pending' };
+  });
+
+  const askAgent = (text: string) => withThinking('Thinking…', async () => {
+    const response = await fetch('/api/ai/agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: text,
+        timezone: timezone(),
+        tasks: tasks.map(t => ({ id: t.id, title: t.title, priority: t.priority, dueDate: t.dueDate, urgency: t.urgency })),
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Tempo could not answer.');
+    const calls: any[] = data.calls || [];
+    const changes = calls.filter(call => ['createTask', 'rescheduleTask', 'rescheduleTasks', 'setPriority', 'completeTask'].includes(call.name));
+    const answer = calls.find(call => call.name === 'answer')?.args?.message;
+    const out: ChatMessage[] = [];
+    if (answer) out.push({ id: newId(), role: 'tempo', kind: 'answer', text: readableTimestamps(formatGeneratedContent(answer)) });
+    if (calls.some(call => call.name === 'planDay')) {
+      document.querySelector<HTMLButtonElement>('#plan-day-btn')?.click();
+      out.push({ id: newId(), role: 'tempo', kind: 'info', text: 'Building today\'s plan in the planner on the right.' });
+    }
+    if (changes.length > 0) out.push({ id: newId(), role: 'tempo', kind: 'proposal', actions: changes, summaries: changes.map(change => describeAction(change, tasks)), status: 'pending' });
+    if (out.length === 0) out.push({ id: newId(), role: 'tempo', kind: 'info', text: 'I have nothing to add to that.' });
+    return out;
+  });
+
+  const runRoute = (text: string, route: ChatRoute) => (route === 'tasks' ? extractTasks(text) : askAgent(text));
+
+  const handleSend = (text: string) => {
+    const route = routeMessage(text, tasks.map(task => task.title));
+    pushChat({ id: newId(), role: 'user', text, route });
+    void runRoute(text, route);
+  };
+
+  const handleReroute = (messageId: string) => {
+    const original = chat.find(message => message.id === messageId);
+    if (!original || original.role !== 'user' || !original.route) return;
+    const route: ChatRoute = original.route === 'tasks' ? 'agent' : 'tasks';
+    pushChat({ id: newId(), role: 'user', text: original.text, route });
+    void runRoute(original.text, route);
+  };
+
+  const handleImage = (base64: string, mimeType: string) => {
+    pushChat({ id: newId(), role: 'user', text: '', image: true });
+    void withThinking('Reading the image…', async () => {
       const response = await fetch('/api/ai/parse-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          image: { data: base64, mimeType },
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }),
+        body: JSON.stringify({ image: { data: base64, mimeType }, timezone: timezone() }),
       });
       const data = await response.json();
-      if (response.ok && data.result) {
-        setTasks((prev) => [...prev, ...data.result.map((t: any) => ({ ...t, id: crypto.randomUUID(), createdAt: new Date().toISOString(), lastTouched: new Date().toISOString() }))]);
-        addToast('Tasks extracted successfully', 'success');
-        const warnings = Array.isArray(data.warnings)
-          ? data.warnings.filter((warning: unknown): warning is string => typeof warning === 'string' && warning.trim().length > 0)
-          : [];
-        if (warnings.length > 0) addToast(warnings.join('\n'), 'info');
-        if (data.citations && data.citations.length > 0) {
-          addToast(`Grounded sources: ${data.citations[0]}`, 'success');
-        }
-      } else {
-        throw new Error(data.error || 'Failed to parse image');
-      }
-    } catch (e: any) {
-      console.error(e);
-      addToast(`API Error: ${e.message}`, 'error');
-    }
+      if (!response.ok || !data.result) throw new Error(data.error || 'Failed to parse image');
+      const warnings = cleanWarnings(data.warnings);
+      if (warnings.length > 0) addToast(warnings.join('\n'), 'info');
+      const drafts = Array.isArray(data.result) ? data.result as DraftTask[] : [];
+      if (drafts.length === 0) return { id: newId(), role: 'tempo', kind: 'info', text: 'No tasks were found in that image.' };
+      return { id: newId(), role: 'tempo', kind: 'tasks', drafts, warnings, status: 'pending' };
+    });
   };
 
-  const handleExecute = async (task: Task) => {
-    if (task.draft) {
-      setActionModal({ isOpen: true, taskTile: task.title, content: formatGeneratedContent(task.draft, { hideTaskMetadata: true }), isLoading: false, taskId: task.id });
+  const handleConfirmTasks = (messageId: string, selected: DraftTask[]) => {
+    const now = new Date().toISOString();
+    setTasks(prev => [...prev, ...selected.map(t => ({ ...t, id: crypto.randomUUID(), createdAt: now, lastTouched: now }))]);
+    patchChat(messageId, { status: 'added', added: selected.length } as Partial<ChatMessage>);
+    addToast(`Added ${selected.length} ${selected.length === 1 ? 'task' : 'tasks'}`, 'success');
+  };
+
+  const handleApprove = (messageId: string) => {
+    const proposal = chat.find(message => message.id === messageId);
+    if (!proposal || proposal.role !== 'tempo' || proposal.kind !== 'proposal') return;
+    void handleAgentActions(proposal.actions);
+    patchChat(messageId, { status: 'approved' } as Partial<ChatMessage>);
+  };
+
+  const handleBrief = (force = false) => {
+    const today = new Date().toISOString().split('T')[0];
+    pushChat({ id: newId(), role: 'user', text: 'Daily brief' });
+    if (!force && cachedBrief?.date === today) {
+      pushChat({ id: newId(), role: 'tempo', kind: 'brief', text: cachedBrief.content });
       return;
     }
-    setActionModal({ isOpen: true, taskTile: task.title, content: '', isLoading: true, taskId: task.id });
-    try {
+    void withThinking('Assembling your day…', async () => {
       const response = await fetch('/api/ai/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          task: task.title, 
-          action: `Draft a solution, outline, or quick start guide based on the subtasks: ${(task.subtasks || []).map((s: string | Subtask) => typeof s === 'string' ? s : s.title).join(', ')}` 
+        body: JSON.stringify({
+          task: "Prepare today's local task brief",
+          action: `Summarize at-risk deadlines and list three precise next actions. Return readable Markdown only, never JSON. Tasks: ${JSON.stringify(tasks)}`,
         }),
       });
       const data = await response.json();
-      if (response.ok && data.result) {
-        setActionModal((prev) => ({ ...prev, content: formatGeneratedContent(data.result, { hideTaskMetadata: true }), isLoading: false }));
-        if (data.citations && data.citations.length > 0) {
-           addToast(`Grounded sources: ${data.citations[0]}`, 'success');
-        }
-      } else {
-        throw new Error(data.error || 'Action failed to execute');
-      }
-    } catch (e: any) {
-      console.error(e);
-      setActionModal((prev) => ({ ...prev, content: `Error: ${e.message}`, isLoading: false }));
+      if (!response.ok || !data.result) throw new Error(data.error || 'The daily brief could not be generated.');
+      const content = readableTimestamps(formatDailyBrief(data.result));
+      setCachedBrief({ date: today, content });
+      return { id: newId(), role: 'tempo', kind: 'brief', text: content };
+    });
+  };
+
+  const scrollToChat = () => document.querySelector('[aria-label="Tempo chat"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // A task's guide is written into the chat, where it can be saved to the task.
+  const handleExecute = (task: Task) => {
+    scrollToChat();
+    pushChat({ id: newId(), role: 'user', text: `Help me get started on "${task.title}"` });
+    if (task.draft) {
+      pushChat({ id: newId(), role: 'tempo', kind: 'draft', taskId: task.id, title: task.title, text: formatGeneratedContent(task.draft, { hideTaskMetadata: true }), saved: true });
+      return;
     }
+    void withThinking(`Drafting a guide for "${task.title}"…`, async () => {
+      const response = await fetch('/api/ai/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task: task.title,
+          action: `Draft a solution, outline, or quick start guide based on the subtasks: ${(task.subtasks || []).map((s: string | Subtask) => typeof s === 'string' ? s : s.title).join(', ')}`,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.result) throw new Error(data.error || 'The guide could not be written.');
+      return { id: newId(), role: 'tempo', kind: 'draft', taskId: task.id, title: task.title, text: readableTimestamps(formatGeneratedContent(data.result, { hideTaskMetadata: true })), saved: false };
+    });
   };
 
   const handleComplete = (taskId: string) => {
@@ -307,12 +405,12 @@ export default function App() {
     }));
   };
 
-  const handleSaveDraft = () => {
-    if (actionModal.taskId && actionModal.content) {
-      setTasks(prev => prev.map(t => t.id === actionModal.taskId ? { ...t, draft: actionModal.content, lastTouched: new Date().toISOString() } : t));
-      addToast('Draft saved to task', 'success');
-      setActionModal(prev => ({ ...prev, isOpen: false }));
-    }
+  const handleSaveDraft = (messageId: string) => {
+    const message = chat.find(item => item.id === messageId);
+    if (!message || message.role !== 'tempo' || message.kind !== 'draft') return;
+    setTasks(prev => prev.map(t => t.id === message.taskId ? { ...t, draft: message.text, lastTouched: new Date().toISOString() } : t));
+    patchChat(messageId, { saved: true } as Partial<ChatMessage>);
+    addToast('Draft saved to task', 'success');
   };
 
   const loadSampleTasks = () => {
@@ -401,7 +499,6 @@ export default function App() {
           <p className="text-gray-500 font-medium">Your proactive priority assistant.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-        <DailyBrief tasks={tasks} />
         <button onClick={() => { setShowCapabilities(true); refreshAiStatus(); }} className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
           <span className={`w-2 h-2 rounded-full ${aiStatus?.text ? 'bg-emerald-500' : aiStatus ? 'bg-red-500' : 'bg-amber-400'}`} />
           <Cpu className="w-4 h-4" />
@@ -413,8 +510,26 @@ export default function App() {
       <main className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
         <div className="min-w-0 space-y-6">
           <section className="space-y-6">
-            <AgentChat tasks={tasks} onExecuteAgentActions={handleAgentActions} onPlanDay={() => { document.querySelector<HTMLButtonElement>('#plan-day-btn')?.click(); }} />
-            <BrainDump onSubmit={handleBrainDumpSubmit} onImageSubmit={handleImageSubmit} visionAvailable={Boolean(aiStatus?.vision)} visionModel={aiStatus?.visionModel} />
+            <TempoChat
+              messages={chat}
+              busy={chatBusy}
+              hasTasks={tasks.length > 0}
+              visionAvailable={Boolean(aiStatus?.vision)}
+              onSend={handleSend}
+              onReroute={handleReroute}
+              onImage={handleImage}
+              onConfirmTasks={handleConfirmTasks}
+              onDiscardTasks={id => patchChat(id, { status: 'discarded' } as Partial<ChatMessage>)}
+              onApprove={handleApprove}
+              onReject={id => patchChat(id, { status: 'rejected' } as Partial<ChatMessage>)}
+              onSaveDraft={handleSaveDraft}
+              onBrief={() => handleBrief(false)}
+              onPlanDay={() => {
+                document.querySelector<HTMLButtonElement>('#plan-day-btn')?.click();
+                pushChat({ id: newId(), role: 'user', text: 'Plan my day' }, { id: newId(), role: 'tempo', kind: 'info', text: 'Built today\'s plan in the planner on the right. It is plain arithmetic, not the model.' });
+              }}
+              onClear={() => setChat([])}
+            />
           </section>
 
           {atRiskTasks.length > 0 && (
@@ -594,6 +709,7 @@ export default function App() {
 
             <HabitTracker />
             <DailyPlanner tasks={tasks} />
+            <BackupControls />
             
             {agentLogs.length > 0 && (
               <details className="bg-white rounded-3xl border border-gray-200 shadow-sm p-6 group">
@@ -617,15 +733,6 @@ export default function App() {
         </aside>
       </main>
 
-      <ActionModal 
-        isOpen={actionModal.isOpen}
-        onClose={() => setActionModal({ ...actionModal, isOpen: false })}
-        title={actionModal.taskTile}
-        content={actionModal.content}
-        isLoading={actionModal.isLoading}
-        onSaveDraft={handleSaveDraft}
-      />
-      
       <FocusMode 
         task={focusTask}
         onClose={() => setFocusTaskId(null)}

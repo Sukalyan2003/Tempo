@@ -1,5 +1,68 @@
 # Tempo project model
 
+> **Workbench feature freeze since 5 November 2026 (owner decision).** Open findings from the 13 November
+> plan audit that concern this project: E4, E5 and E6 (freeze deadlock, localStorage without export, roadmap sections 3-5 duplicating sibling apps) and doc fix D5. They are proposals awaiting an owner
+> decision, recorded in `../NEXT_SESSION_CONTEXT.md` section 0 (D and E). Read them before planning work here.
+> Suite rerun 14 November 2026: 59 Vitest tests in 18 files, 6 Python tool tests and `tsc --noEmit` passed (older counts below are historical).
+
+## One chat, 16 November 2026 (uncommitted; owner request)
+
+Owner: "There should be only one integrated chatbox. No popups for different results... All AI stuff that opens
+a popup instead of changing state anywhere, those should work alongside the same chat window. The buttons which
+change state etc, should work as it is, but all buttons should be organized around the chatbox."
+
+- `src/components/TempoChat.tsx` replaces the Ask Tempo box, the Brain Dump box, the daily-brief popup and the
+  task-guide popup. The thread holds: extracted tasks with the review step, answers, proposed changes with
+  Approve/Reject, the daily brief, task guides with "Save draft to task", and errors. It is kept in browser
+  storage (`tempo_chat`, last 60 messages; backups include it).
+- `src/chatRouting.ts` decides without a model whether a message is new tasks or a question/change: a question
+  form or a board command goes to the assistant; verbs such as "cancel" or "finish" go there only when the message
+  names a task already on the board. Under each message the reading is shown with a one-click "send the other way".
+- Around the chat: Daily brief, Plan my day (runs the deterministic planner), image, voice, Send. Buttons that
+  change state directly (complete, snooze, focus, habits, planner, backup) stay where they were.
+- Fixed while testing it live: "tomorrow evening", "this afternoon" and similar now resolve; a change whose
+  wording cannot become a date says which wording failed and what is understood; machine timestamps copied by the
+  model into answers and briefs are shown as readable local times.
+- Checks: 90 Vitest and 9 Python tests, type check, build; one live browser run with the local model (note to three
+  reviewed tasks, a question, a change proposal, the daily brief), no page errors.
+- Removed: `AgentChat.tsx`, `BrainDump.tsx`, `DailyBrief.tsx`, `ActionModal.tsx` and their tests.
+
+## Deadline fixes, 15 November 2026 (uncommitted)
+
+Found by recording demos of Tempo with the live model; the owner ruled that bug fixes are not stopped by
+the freeze.
+
+- **Each task gets its own deadline.** `sourceDeadline` in `server/deterministic.ts` matched whole
+  sentences, so "pay the bill by Friday, finish the report for Monday morning, and buy groceries tonight"
+  gave all three tasks "Friday". It now splits on commas, "and" and "then" as well.
+- **Dates resolve again on this machine.** The browser sends the timezone as "Asia/Calcutta"; this system's
+  Python has only "Asia/Kolkata", so every lookup failed with "now or timezone is invalid" and every task
+  showed "Could not safely resolve". `tools/tempo_tools/service.py` now maps the old names browsers still
+  report.
+- **"tonight"** resolves to 9 pm today and is refused once that has passed.
+- **One clear message** when the date tool is not running, instead of one misleading warning per task.
+- Checks: 80 Vitest and 8 Python tests, type check and build pass. Live run with the local model, the
+  date tool and the built app: Friday 20 Nov 5 pm, Monday 16 Nov 9 am, tonight 9 pm, no warnings.
+- Not checked: other legacy timezone names in a browser; notes whose clauses share one deadline in ways
+  the split gets wrong ("email Sam and Priya by Friday" still resolves, but was not tried live).
+- Dates need both processes running: `npm run tools` and the server.
+- Same day, from the owner's review of the demo videos: the daily planner's Auto-plan / Regenerate button
+  wrapped or overflowed its card, because the header went side by side at screen widths where the planner
+  still sits in the 320-pixel side column. It now sits under the title, full width
+  (`src/components/DailyPlanner.tsx`). Checked in a browser at 1440 wide: nothing in the side column sticks
+  out or is clipped. The owner said the UI "looks a bit off" more generally; only this instance was named.
+
+## Pre-trial fixes, 14 November 2026 (uncommitted)
+
+The owner delegated findings E4-E5; three changes were made so daily use is safe to start. [C] checked by test or live run on 14 November.
+
+- **Review before adding.** Brain-dump and image extraction no longer insert tasks directly. `TaskPreview` lists the extracted tasks; the user can untick, edit title, priority and due date, then add them together. Discard stores nothing and the typed text stays in the box until tasks are added. [C]
+- **Backup.** A Backup card exports every `tempo_*` browser-storage key to a JSON file and imports one back after a confirmation; import replaces all Tempo data and rejects files that are not Tempo backups (`src/backup.ts`). Tempo still has no server-side store, so the exported file is the only copy outside the browser profile. [C]
+- **Agent-created task dates.** `createTask` takes the user's deadline wording instead of a model-written date; the server resolves it deterministically, discards any model date and keeps unresolved wording as text. Prompt version is now `tempo-core-v2`. [C]
+- **Checks:** 77 Vitest tests in 21 files, 6 Python tool tests, `tsc --noEmit` and `npm run build` passed. A headless-browser run against the built app (parse response stubbed, no model call) covered preview, discard, confirm, export, import and a rejected bad file with no page errors.
+- **Not checked:** extraction with the live model after the change, and the agent's use of the new `deadline` argument with the live model (only stubbed responses were tested).
+- **Known limits:** the parser's warnings appear both in the review step and as a toast; the review step does not ask clarifying questions; the built `dist/` must be rebuilt (`npm run build`) after pulling these changes if Tempo is started with `npm start`.
+
 ## Model/review follow-up, 3 November 2026
 
 Capability discovery replaces hardcoded Qwen defaults. Generic model prompts; explicit pins preserved, 4096 default context, unload after inference. 59 tests, tsc and build passed. Live model checks await shared provisioning. See the parent `SHARED_MODEL_SETUP.md` for hardware selection and current setup.
