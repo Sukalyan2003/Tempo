@@ -25,8 +25,8 @@ in regular use. Replacing Todoist is a possible long-term goal; see "Long term" 
 
 ## Now: evaluation and fixes (allowed during the freeze)
 
-1. **Daily use.** Owner restarts Tempo (`npm run tools` and the server), adds real tasks, presses
-   **Export backup** once, and logs each friction point.
+1. **Occasional use, only if the owner wants to.** Todoist stays the daily app. When Tempo is used, log each
+   friction point and press **Export backup** once.
 2. **Labelled notes set.** 30 to 50 realistic notes with the tasks and deadlines a person would expect,
    scored separately for the model (task split, titles) and for the date code. Past real bugs (first
    deadline applied to every task; legacy browser timezone name) are fixtures in it.
