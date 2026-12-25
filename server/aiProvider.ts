@@ -28,7 +28,6 @@ export interface AiProvider {
   parseImage(input: ImageInput, context?: string, signal?: AbortSignal): Promise<ParsedTask[]>;
   createDraft(input: DraftRequest, signal?: AbortSignal): Promise<string>;
   breakDownTask(input: BreakdownRequest, signal?: AbortSignal): Promise<Subtask[]>;
-  createSchedule(input: ScheduleRequest, signal?: AbortSignal): Promise<ScheduledBlock[]>;
   resolveAgentActions(input: AgentRequest, signal?: AbortSignal): Promise<AgentCall[]>;
 }
 
@@ -90,7 +89,6 @@ const taskSchema = {
 };
 
 const subtaskSchema = taskSchema.items.properties.subtasks;
-const scheduleSchema = { type: "array", items: { type: "object", additionalProperties: false, properties: { timeFrame: { type: "string" }, taskId: { type: "string" }, taskTitle: { type: "string" }, advice: { type: "string" } }, required: ["timeFrame", "taskId", "taskTitle", "advice"] } };
 
 const SYSTEM = `You are Tempo, a calm local priority assistant. Reduce vague work to concrete next actions. Use only supplied facts. Never claim current web knowledge or invent links. Respect the requested JSON schema exactly. dueDate values must be valid ISO 8601 values; deadline may preserve the user's original relative phrase. Priorities must be High, Medium, or Low.`;
 export const PROMPT_VERSION = "tempo-core-v2";
@@ -120,17 +118,6 @@ function validateTasks(value: unknown): ParsedTask[] {
   });
 }
 
-function validateSchedule(value: unknown, expected: ScheduledBlock[]): ScheduledBlock[] {
-  if (!Array.isArray(value) || value.length !== expected.length) throw new AiProviderError("INVALID_OUTPUT", "The model changed the deterministic schedule.", 502);
-  return value.map((item, index) => {
-    const row = item as Record<string, unknown>;
-    const block = expected[index];
-    if (!row || row.timeFrame !== block.timeFrame || row.taskId !== block.taskId || row.taskTitle !== block.taskTitle || typeof row.advice !== "string" || !row.advice.trim()) {
-      throw new AiProviderError("INVALID_OUTPUT", "The model changed or malformed a deterministic schedule block.", 502);
-    }
-    return { ...block, advice: row.advice.trim() };
-  });
-}
 
 export class OllamaAiProvider implements AiProvider {
   private baseUrl = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434";
@@ -271,18 +258,6 @@ export class OllamaAiProvider implements AiProvider {
   }
   async breakDownTask(input: BreakdownRequest, signal?: AbortSignal): Promise<Subtask[]> {
     return this.structured(`Task: ${text(input.taskTitle, "taskTitle")}\nSubtask: ${text(input.subtaskTitle, "subtaskTitle")}\nReturn 2-4 smaller concrete steps.`, subtaskSchema, validateSubtasks, undefined, undefined, signal);
-  }
-  async createSchedule(input: ScheduleRequest, signal?: AbortSignal): Promise<ScheduledBlock[]> {
-    if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);
-    if (!Array.isArray(input.feasibleBlocks)) throw new AiProviderError("INVALID_INPUT", "A deterministic feasible schedule is required before explanation.", 400);
-    return this.structured(
-      `The deterministic scheduler produced these blocks: ${JSON.stringify(input.feasibleBlocks)}\nReturn the same blocks in the same order and add one concise, useful advice sentence to each. Do not change times, task IDs, or titles.`,
-      scheduleSchema,
-      (value) => validateSchedule(value, input.feasibleBlocks!),
-      undefined,
-      undefined,
-      signal,
-    );
   }
   async resolveAgentActions(input: AgentRequest, signal?: AbortSignal): Promise<AgentCall[]> {
     if (!Array.isArray(input.tasks) || input.tasks.length > 100) throw new AiProviderError("INVALID_INPUT", "tasks must be an array of at most 100 items.", 400);

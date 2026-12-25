@@ -60,9 +60,8 @@ The Node process owns consent, validation, orchestration, model communication, a
 
 ## Quick start
 
-For the already-started owner review, use [the current walkthrough](docs/OWNER_WALKTHROUGH.md).
-It identifies the model-free checks and the pending confirmation-preview gap.
-The installation commands below are for an explicitly requested fresh setup.
+Already installed? [A five-minute try](docs/OWNER_WALKTHROUGH.md) has the two start commands. The steps below are for
+a new installation.
 
 ### Prerequisites
 

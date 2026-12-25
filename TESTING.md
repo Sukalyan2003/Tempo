@@ -1,6 +1,6 @@
 # Tempo exploration and test guide
 
-For the current owner session, start with [the short owner walkthrough](docs/OWNER_WALKTHROUGH.md).
+For a quick try, start with [the short walkthrough](docs/OWNER_WALKTHROUGH.md).
 It separates available model-free behavior from deferred AI checks and the
 approved but unimplemented task-confirmation preview. Do not reinstall or pull
 models just to follow that walkthrough.

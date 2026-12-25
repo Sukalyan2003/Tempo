@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Task } from '../types';
 import { Play, Pause, X, CheckCircle, Coffee } from 'lucide-react';
 import { useToast } from './ToastContext';
@@ -18,7 +18,7 @@ export function FocusMode({ task, onClose, onCompleteTask, onUpdateSubtask }: Fo
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [activeSubtaskIdx, setActiveSubtaskIdx] = useState<number>(0);
   const [sprintComplete, setSprintComplete] = useState(false);
-  const [sprintCount, setSprintCount] = useLocalStorage('tempo_sprints', 0);
+  const [, setSprintCount] = useLocalStorage('tempo_sprints', 0);
 
   const subtasks = task?.subtasks || [];
   const firstIncompleteIdx = subtasks.findIndex(s => typeof s === 'string' ? true : !s.completed);

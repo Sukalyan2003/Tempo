@@ -20,8 +20,8 @@ in regular use. Replacing Todoist is a possible long-term goal; see "Long term" 
   proposal. No model-written date is stored.
 - Nothing is written without a preview the user can edit or reject. Deleting is undoable.
 - Local first: no cloud model, no telemetry, loopback only. Integrations are opt-in, one at a time.
-- Each change ships with focused tests, `npm test`, `npm run lint`, the Python tool tests and one live
-  browser run with the date tool running.
+- Each change ships with focused tests, `npm test`, `npm run lint`, the Python tool tests and
+  `node scripts/live-check.cjs` with both processes running.
 
 ## Now: evaluation and fixes (allowed during the freeze)
 
@@ -30,11 +30,8 @@ in regular use. Replacing Todoist is a possible long-term goal; see "Long term" 
 2. **Labelled notes set.** 30 to 50 realistic notes with the tasks and deadlines a person would expect,
    scored separately for the model (task split, titles) and for the date code. Past real bugs (first
    deadline applied to every task; legacy browser timezone name) are fixtures in it.
-3. **Live browser check.** One scripted run in a real browser with the real timezone and the date tool
-   running, kept as a repeatable check. Unit tests alone missed two real bugs.
-4. **Recoverable date-tool errors and the unsupported wording list.** When the tool cannot resolve a
-   phrase it returns a structured error naming the phrase, never a guess; the model then asks or leaves
-   the deadline empty. Each such phrase is added to a list of unsupported wordings shown in the app.
+3. **Unsupported wording list.** The app already names a phrase it cannot turn into a date and says what it
+   understands. Add each such phrase from real use to the date tool's tests, supported or refused.
 
 ## Next: candidates once the freeze ends (ranked)
 

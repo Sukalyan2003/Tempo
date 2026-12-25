@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Subtask, Task } from '../types';
 import { formatTaskDueDate } from '../taskDates';

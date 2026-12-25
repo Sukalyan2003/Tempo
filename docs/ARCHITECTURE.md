@@ -80,18 +80,12 @@ sequenceDiagram
     participant UI
     participant Node
     participant Scheduler as schedule.build.v1
-    participant Model as Ollama
 
     User->>UI: Auto-plan day
     UI->>Node: Tasks and estimates
     Node->>Scheduler: Deadlines, urgency, hours, breaks
     Scheduler-->>Node: Feasible blocks and unscheduled IDs
-    Node->>Model: Explain immutable blocks
-    alt Explanation valid
-        Model-->>Node: Same blocks with advice
-    else Model unavailable or invalid
-        Node->>Node: Keep deterministic advice
-    end
+    Node->>Node: Check every block again, add fixed advice
     Node-->>UI: Blocks and overflow warnings
 ```
 
