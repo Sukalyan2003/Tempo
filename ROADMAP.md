@@ -10,6 +10,10 @@ in browser localStorage.
 **Feature freeze:** nothing under "Next" or "Later" starts until real use names the friction. When the
 freeze ends, pick at most two items, from real use first and from "Next" second.
 
+**Role (owner, 25 December 2026):** Tempo does not replace Todoist any time soon. The owner has used free Todoist
+for years, on several platforms, without connectors or Ramble. Tempo was built to try an AI angle on that and is not
+in regular use. Replacing Todoist is a possible long-term goal; see "Long term" below.
+
 ## Rules every item keeps
 
 - The model proposes; deterministic code computes dates, durations and schedules and validates every
@@ -74,8 +78,44 @@ tasks are described as "past" in answers instead of being flagged.
   crash; one-time pairing token sent only in the `Authorization` header, with rotation; start with
   `tasks.read` and `tasks.complete`, then snooze and focus one at a time. An in-memory prototype exists
   in git history (`git show 0311bad:server/interop.ts`); use it as reference only, do not cherry-pick.
-- **Multi-device sync.** A separate authenticated profile with conflict handling and encryption
-  designed first; loopback-only stays the default.
+- **Multi-device sync.** Now part of "Long term" below.
+
+## Long term: the owner's own system in place of Todoist
+
+Only if the owner decides to leave Todoist. Everything lives in this codebase, taking the best ideas from Todoist,
+Super Productivity and similar tools. Nothing here is started or approved.
+
+**What it must match before switching is realistic**
+
+1. **Everywhere:** computer and phone, usable offline, changes synced without losing edits.
+2. **Fast capture:** one line of text with date, repeat, project, label and priority, in a few seconds, without
+   waiting for a model.
+3. **The everyday basics:** recurring tasks, reminders that reach the phone, projects, sections, sub-tasks,
+   labels, saved filters, Today and Upcoming views, search, completed history.
+4. **Moving in and out:** import from Todoist with nothing lost; full export at any time.
+
+**What would make it better than Todoist**
+
+- From Tempo: messy notes to reviewed tasks, dates calculated by code, a day plan that fits the free hours.
+- From Super Productivity: planned day beside calendar events, time tracking, focus sessions, break reminders,
+  boards, and encrypted sync the owner can host.
+- From the "Next" list: roll-over of unfinished tasks, overcommitment warning, recurring time windows.
+
+**Order of work**
+
+1. Move tasks from browser storage to a small server database, with login, backups and tested restore.
+2. Make the page installable on a phone (one web app for every platform), offline first, then add sync with
+   conflict handling.
+3. Add the basics above, then the Todoist import.
+4. Use it beside Todoist for a month. Switch only if nothing was lost or missed.
+
+**Hosting (open, decide at step 1).** Options: the owner's PC reached over a private network (free, private, but
+only while the PC is on); a small always-on device at home; or a free hosting tier, if one fits without a credit
+card. The first two keep tasks private. In every case tasks, sync and reminders must work without the model, because
+the model runs on the owner's PC; AI features simply wait until that PC is reachable. Any use beyond this computer
+needs login, encrypted connections and a deliberate change to the loopback-only rule.
+
+**Main risks:** phone reminders and sync conflicts are the hard parts, and maintenance never ends.
 
 ## Not planned
 
